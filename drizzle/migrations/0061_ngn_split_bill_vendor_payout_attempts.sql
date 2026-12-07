@@ -128,8 +128,8 @@ BEGIN
   _allowed := CASE _attempt.status
     WHEN 'queued' THEN _next_status IN ('submitting','failed')
     WHEN 'submitting' THEN _next_status IN ('pending','successful','failed','unknown')
-    WHEN 'pending' THEN _next_status IN ('successful','failed','unknown')
-    WHEN 'unknown' THEN _reconciliation AND _next_status IN ('pending','successful','failed')
+    WHEN 'pending' THEN _next_status IN ('successful','failed','unknown') OR (_reconciliation AND _next_status='pending')
+    WHEN 'unknown' THEN _reconciliation AND _next_status IN ('pending','successful','failed','unknown')
     ELSE false
   END;
   IF NOT _allowed THEN RAISE EXCEPTION 'Invalid payout attempt state transition'; END IF;
@@ -138,7 +138,6 @@ BEGIN
   END IF;
   IF _next_status='successful' AND (
        _provider_reference IS DISTINCT FROM _attempt.provider_reference
-       OR _provider_reference IS DISTINCT FROM _preparation.payout_reference
        OR _currency IS DISTINCT FROM 'NGN'
        OR _amount IS DISTINCT FROM _preparation.amount
        OR _provider_transfer_id IS NULL OR btrim(_provider_transfer_id)=''
