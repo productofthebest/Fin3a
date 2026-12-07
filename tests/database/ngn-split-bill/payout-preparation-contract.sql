@@ -197,6 +197,66 @@ BEGIN
     IF SQLERRM='Non-creator unexpectedly prepared a payout' THEN RAISE; END IF;
   END;
 
-END $$;
+
+  -- A separate payout attempt is created without changing immutable preparation or settlement.
+  v_result := public.create_ngn_vendor_payout_attempt(
+    v_id,'F3SV-59000000000040008000000000000011',
+    'qa-payout-attempt-idempotency-01'
+  );
+  IF v_result->>'status'<>'created' THEN
+    RAISE EXCEPTION 'Expected a new queued attempt, got %',v_result;
+  END IF;
+  DECLARE
+    v_attempt_id uuid := (v_result->>'attempt_id')::uuid;
+  BEGIN
+    v_result := public.create_ngn_vendor_payout_attempt(
+      v_id,'F3SV-59000000000040008000000000000012',
+      'qa-payout-attempt-idempotency-01'
+    );
+    IF v_result->>'status'<>'existing'
+       OR (v_result->>'attempt_id')::uuid<>v_attempt_id THEN
+      RAISE EXCEPTION 'Idempotent attempt request did not return original attempt';
+    END IF;
+
+    BEGIN
+      PERFORM public.transition_ngn_vendor_payout_attempt(
+        v_attempt_id,'successful','F3SV-59000000000040008000000000000011',
+        'NGN',99,'qa-transfer-incorrect'
+      );
+      RAISE EXCEPTION 'Mismatched amount unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Mismatched amount unexpectedly succeeded' THEN RAISE; END IF;
+    END;
+
+    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
+    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'unknown',NULL,NULL,NULL,NULL,'TIMEOUT');
+    BEGIN
+      PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
+      RAISE EXCEPTION 'Unknown attempt unexpectedly retried without reconciliation';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Unknown attempt unexpectedly retried without reconciliation' THEN RAISE; END IF;
+    END;
+    PERFORM public.transition_ngn_vendor_payout_attempt(
+      v_attempt_id,'pending',NULL,NULL,NULL,NULL,NULL,true
+    );
+    PERFORM public.transition_ngn_vendor_payout_attempt(
+      v_attempt_id,'successful','F3SV-59000000000040008000000000000011',
+      'NGN',100,'qa-transfer-verified',NULL,true
+    );
+    IF (SELECT status FROM public.split_bill_vendor_payout_attempts WHERE id=v_attempt_id)<>'successful' THEN
+      RAISE EXCEPTION 'Verified successful attempt was not recorded';
+    END IF;
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'funded'
+       OR (SELECT settlement_status FROM public.split_bills
+           WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
+      RAISE EXCEPTION 'Attempt lifecycle must not mark bill or settlement paid';
+    END IF;
+    IF (SELECT amount FROM public.split_bill_vendor_payout_preparations WHERE id=v_id)<>100 THEN
+      RAISE EXCEPTION 'Attempt lifecycle mutated immutable preparation';
+    END IF;
+  END;
+
+END $;
 
 ROLLBACK;
