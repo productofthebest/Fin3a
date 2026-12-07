@@ -20,7 +20,9 @@ BEGIN
   IF _from_user IS NULL OR _to_user IS NULL OR _from_user = _to_user THEN
     RAISE EXCEPTION 'Invalid transfer parties';
   END IF;
-  IF _currency IS NULL OR _currency !~ '^[A-Z]{3}
+  IF _currency IS NULL OR _currency !~ '^[A-Z]{3}$' THEN
+    RAISE EXCEPTION 'Unsupported currency';
+  END IF;
   IF _amount IS NULL OR _amount <= 0 OR _amount > 1000000000 THEN
     RAISE EXCEPTION 'Invalid amount';
   END IF;
