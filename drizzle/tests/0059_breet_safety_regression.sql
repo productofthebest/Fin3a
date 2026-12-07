@@ -12,7 +12,52 @@ DECLARE
   _ledger_after bigint;
   _transaction public.breet_webhook_transactions%ROWTYPE;
   _rejected boolean := false;
+  _admin_id uuid;
+  _symbol text := 'AUDIT' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12));
+  _network text := 'AUDIT-' || gen_random_uuid()::text;
+  _provider_id text := 'audit-provider-' || gen_random_uuid()::text;
+  _identifier text := 'audit-identifier-' || gen_random_uuid()::text;
+  _asset_id text;
+  _identity_rejected boolean := false;
 BEGIN
+  -- Exercise the catalogue RPC as a real seeded admin; no production data is changed.
+  SELECT user_id INTO _admin_id FROM public.user_roles WHERE role = 'admin' LIMIT 1;
+  IF _admin_id IS NULL THEN
+    RAISE EXCEPTION 'Database test requires at least one seeded administrator';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', _admin_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+
+  _asset_id := 'audit-asset-' || gen_random_uuid()::text;
+  PERFORM public.admin_sync_breet_crypto_assets(jsonb_build_array(jsonb_build_object(
+    'id', _asset_id, 'identifier', _identifier, 'symbol', _symbol,
+    'name', 'Audit-only asset', 'network', _network, 'minimum', 1, 'isActive', true
+  )));
+
+  -- Same ticker/network with a different Breet identity must fail closed.
+  BEGIN
+    PERFORM public.admin_sync_breet_crypto_assets(jsonb_build_array(jsonb_build_object(
+      'id', 'audit-conflicting-' || gen_random_uuid()::text,
+      'identifier', 'different-' || gen_random_uuid()::text,
+      'symbol', _symbol, 'name', 'Conflicting audit asset',
+      'network', _network, 'minimum', 1, 'isActive', true
+    )));
+  EXCEPTION WHEN others THEN
+    _identity_rejected := true;
+  END;
+  IF NOT _identity_rejected THEN
+    RAISE EXCEPTION 'Catalogue sync accepted a different provider identity for an existing symbol/network';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.crypto_assets
+    WHERE symbol = _symbol AND network = _network
+      AND provider_asset_id = _asset_id AND provider_identifier = _identifier
+  ) THEN
+    RAISE EXCEPTION 'Catalogue identity changed after a rejected conflicting sync';
+  END IF;
+
+  -- Switch to the service-role claim for the webhook RPC checks.
+  PERFORM set_config('request.jwt.claim.sub', '', true);
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   SELECT count(*) INTO _ledger_before FROM public.account_ledger;
 
