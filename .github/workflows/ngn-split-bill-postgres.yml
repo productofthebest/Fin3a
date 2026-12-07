@@ -126,6 +126,10 @@ jobs:
             (bill_id,expected_amount,status)
           VALUES
             ('30000000-0000-4000-8000-000000000001',100,'awaiting_payment');
+          INSERT INTO public.split_bill_vendor_beneficiaries(id,bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+          VALUES ('30000000-0000-4000-8000-000000000006','30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','044','Access Bank','QA Vendor','1234','verified',now());
+          INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version)
+          VALUES ('30000000-0000-4000-8000-000000000006',decode(repeat('00',38),'hex'),'v1');
           INSERT INTO public.accounts(id,user_id,currency)
           VALUES
             ('30000000-0000-4000-8000-000000000005',
@@ -201,6 +205,12 @@ jobs:
           VALUES
             ('31000000-0000-4000-8000-000000000001',80,'awaiting_payment'),
             ('31000000-0000-4000-8000-000000000003',80,'awaiting_payment');
+          INSERT INTO public.split_bill_vendor_beneficiaries(id,bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+          VALUES ('31000000-0000-4000-8000-000000000008','31000000-0000-4000-8000-000000000001','31000000-0000-4000-8000-000000000002','044','Access Bank','QA Vendor','1234','verified',now()),
+                 ('31000000-0000-4000-8000-000000000009','31000000-0000-4000-8000-000000000003','31000000-0000-4000-8000-000000000002','044','Access Bank','QA Vendor','1234','verified',now());
+          INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version)
+          VALUES ('31000000-0000-4000-8000-000000000008',decode(repeat('00',38),'hex'),'v1'),
+                 ('31000000-0000-4000-8000-000000000009',decode(repeat('00',38),'hex'),'v1');
           INSERT INTO public.accounts(id,user_id,currency)
           VALUES ('31000000-0000-4000-8000-000000000007',
                   '31000000-0000-4000-8000-000000000005','NGN');
@@ -289,6 +299,10 @@ jobs:
              100,'accepted',now());
           INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
           VALUES ('32000000-0000-4000-8000-000000000001',100,'awaiting_payment');
+          INSERT INTO public.split_bill_vendor_beneficiaries(id,bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+          VALUES ('32000000-0000-4000-8000-000000000006','32000000-0000-4000-8000-000000000001','32000000-0000-4000-8000-000000000002','044','Access Bank','QA Vendor','1234','verified',now());
+          INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version)
+          VALUES ('32000000-0000-4000-8000-000000000006',decode(repeat('00',38),'hex'),'v1');
           INSERT INTO public.accounts(id,user_id,currency)
           VALUES ('32000000-0000-4000-8000-000000000005',
                   '32000000-0000-4000-8000-000000000004','NGN');
@@ -445,6 +459,10 @@ jobs:
              60,'accepted',now());
           INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
           VALUES ('33000000-0000-4000-8000-000000000001',60,'awaiting_payment');
+          INSERT INTO public.split_bill_vendor_beneficiaries(id,bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+          VALUES ('33000000-0000-4000-8000-000000000006','33000000-0000-4000-8000-000000000001','33000000-0000-4000-8000-000000000002','044','Access Bank','QA Vendor','1234','verified',now());
+          INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version)
+          VALUES ('33000000-0000-4000-8000-000000000006',decode(repeat('00',38),'hex'),'v1');
           INSERT INTO public.accounts(id,user_id,currency)
           VALUES ('33000000-0000-4000-8000-000000000005',
                   '33000000-0000-4000-8000-000000000004','NGN');
