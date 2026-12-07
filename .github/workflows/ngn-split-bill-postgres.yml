@@ -1,0 +1,114 @@
+name: NGN Split Bill isolated PostgreSQL tests
+
+on:
+  push:
+    branches:
+      - feat/ngn-split-bill-bank-settlement
+    paths:
+      - "drizzle/migrations/**"
+      - "tests/database/ngn-split-bill/**"
+      - ".github/workflows/ngn-split-bill-postgres.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fin3a_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fin3a_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: fin3a_test
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/ngn-split-bill-bank-settlement
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Bootstrap isolated Supabase-compatible database
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE IF NOT EXISTS auth.users (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            email text UNIQUE,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE AS $$
+            SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $$;
+          CREATE OR REPLACE FUNCTION auth.role()
+          RETURNS text LANGUAGE sql STABLE AS $$
+            SELECT NULLIF(current_setting('request.jwt.claim.role', true), '')
+          $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.role() TO anon, authenticated, service_role;
+          SQL
+      - name: Apply every Drizzle migration to the disposable database
+        run: |
+          for migration in drizzle/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+            echo "::group::Applying $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+            echo "::endgroup::"
+          done
+      - name: Verify vendor Split Bill database contract
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            required_function text;
+          BEGIN
+            FOREACH required_function IN ARRAY ARRAY[
+              'respond_to_ngn_vendor_split_bill(uuid,text)',
+              'authorize_ngn_vendor_split_payment(uuid,text)',
+              'confirm_ngn_vendor_split_collection(uuid,text)',
+              'release_failed_ngn_vendor_split_reservation(uuid,text)',
+              'refund_ngn_vendor_split_collection(uuid,text)',
+              'abort_ngn_vendor_split_settlement(uuid,text)',
+              'audit_ngn_vendor_split_settlement(uuid)'
+            ] LOOP
+              IF to_regprocedure('public.' || required_function) IS NULL THEN
+                RAISE EXCEPTION 'Missing required function: %', required_function;
+              END IF;
+            END LOOP;
+            IF to_regprocedure('public.pay_ngn_vendor_split_payout(uuid,text)') IS NOT NULL THEN
+              RAISE EXCEPTION 'Vendor payout must remain out of scope for this test branch';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_class c
+              JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='public'
+                AND c.relname='split_bill_settlement_ledger'
+                AND c.relkind='r'
+            ) THEN
+              RAISE EXCEPTION 'Settlement ledger table missing';
+            END IF;
+          END $$;
+          SQL
