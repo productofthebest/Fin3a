@@ -18,7 +18,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $guard$
 DECLARE
   _is_completing boolean;
   _authorized boolean;
@@ -51,7 +51,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$guard$;
 REVOKE ALL ON FUNCTION public.guard_ngn_vendor_settlement_completion()
   FROM PUBLIC, anon, authenticated, service_role;
 
