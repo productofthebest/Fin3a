@@ -60,12 +60,14 @@ jobs:
             drizzle/migrations/0056_breet_webhook_concurrency_and_quote_guards.sql \
             drizzle/migrations/0057_breet_transaction_verification_evidence.sql \
             drizzle/migrations/0058_breet_deposit_intent_immutability.sql \
-            drizzle/migrations/0059_breet_catalogue_and_webhook_allowlist_hardening.sql
+            drizzle/migrations/0059_breet_catalogue_and_webhook_allowlist_hardening.sql \\
+            drizzle/migrations/0060_breet_verified_address_reconciliation.sql
           do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/tests/0059_breet_safety_regression.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/tests/0060_breet_address_reconciliation.sql
           bash drizzle/tests/0059_breet_concurrency_regression.sh
       - name: Run test suite
         run: bun run test
