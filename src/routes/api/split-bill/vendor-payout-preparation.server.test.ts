@@ -54,7 +54,7 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.verifyBearer.mockResolvedValue({ userId: "creator-1", supabase: {} });
-    mocks.from.mockReturnValue(billQuery(bill));
+    mocks.from.mockImplementation(() => billQuery(bill));
     mocks.rpc.mockResolvedValue({
       data: {
         status: "prepared",
