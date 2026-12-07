@@ -101,6 +101,29 @@ jobs:
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
           GRANT EXECUTE ON FUNCTION auth.role() TO anon, authenticated, service_role;
           SQL
+      - name: Verify every SQL migration is registered in the Drizzle journal
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          migration_dir = Path("drizzle/migrations")
+          journal = json.loads((migration_dir / "meta" / "_journal.json").read_text())
+          registered = {entry["tag"] for entry in journal["entries"]}
+          files = {
+              path.stem
+              for path in migration_dir.glob("[0-9][0-9][0-9][0-9]_*.sql")
+          }
+          missing = sorted(files - registered)
+          orphaned = sorted(registered - files)
+          if missing or orphaned:
+              raise SystemExit(
+                  f"Drizzle journal mismatch; unregistered SQL files={missing}; "
+                  f"journal entries without SQL files={orphaned}"
+              )
+          print(f"Verified {len(files)} SQL migrations are registered.")
+          PY
+
       - name: Apply every Drizzle migration to the disposable database
         run: |
           for migration in drizzle/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
