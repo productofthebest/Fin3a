@@ -4,7 +4,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
 import { getAccountsOverview } from "@/lib/accounts.functions";
-import { generateCryptoAddress } from "@/lib/breet-crypto.functions";
+import { generateCryptoAddress, reconcileMyCryptoAddresses } from "@/lib/breet-crypto.functions";
 import { toast } from "sonner";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
@@ -33,6 +33,16 @@ const sym = (currency: string) => (currency === "NGN" ? "₦" : currency === "US
 function Page() {
   const { data } = useSuspenseQuery(accountsQuery());
   const queryClient = useQueryClient();
+  const reconciliationStarted = useRef(false);
+  useEffect(() => {
+    if (reconciliationStarted.current) return;
+    reconciliationStarted.current = true;
+    void reconcileMyCryptoAddresses().then((result) => {
+      if (result.updated > 0) void queryClient.invalidateQueries({ queryKey: ["accounts", "overview"] });
+    }).catch(() => {
+      // The wallet page remains usable with the last verified addresses during provider outages.
+    });
+  }, [queryClient]);
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
   const handleGenerateAddress = async (assetId: string) => {
     setGeneratingAssetId(assetId);
