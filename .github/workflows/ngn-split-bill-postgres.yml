@@ -159,9 +159,11 @@ jobs:
                 SELECT set_config('request.jwt.claim.role','service_role',true);
                 SELECT public.finalize_ngn_vendor_split_settlement(
                   '59000000-0000-4000-8000-000000000005',
-                  (SELECT id FROM public.split_bill_vendor_payout_attempts
-                   WHERE preparation_id='$(psql -X -Atqc "SELECT id FROM public.split_bill_vendor_payout_preparations WHERE settlement_id='59000000-0000-4000-8000-000000000005'")'
-                   ORDER BY created_at DESC LIMIT 1)
+                  (SELECT a.id
+                   FROM public.split_bill_vendor_payout_attempts a
+                   JOIN public.split_bill_vendor_payout_preparations p ON p.id=a.preparation_id
+                   WHERE p.settlement_id='59000000-0000-4000-8000-000000000005'
+                   ORDER BY a.created_at DESC LIMIT 1)
                 );
                 COMMIT;
               " > "/tmp/ngn-vendor-finalization-race/$i.out" 2>&1; then
