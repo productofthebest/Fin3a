@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AssistantComposerSizeReference } from "@/components/assistant-composer-frame";
 import { AccountTransferDialog } from "@/components/account-transfer-dialog";
+import QRCode from "react-qr-code";
 import { ArrowDownToLine, ArrowLeftRight, Copy, QrCode, Share2, Users, Globe, Eye, EyeOff, Clock3, Layers3, Loader2 } from "lucide-react";
 
 const accountsQuery = () =>
@@ -35,6 +36,8 @@ function Page() {
   const queryClient = useQueryClient();
   const reconciliationStarted = useRef(false);
   const [addressVerificationNotice, setAddressVerificationNotice] = useState<string | null>(null);
+  const [addressVerificationPending, setAddressVerificationPending] = useState(true);
+  const [qrAddress, setQrAddress] = useState<{ address: string; name: string; network: string } | null>(null);
   useEffect(() => {
     if (reconciliationStarted.current) return;
     reconciliationStarted.current = true;
@@ -47,9 +50,17 @@ function Page() {
       }
     }).catch(() => {
       setAddressVerificationNotice("Breet address verification is temporarily unavailable. No unverified address was changed. Please wait until verification is restored before sending crypto.");
-    });
+    }).finally(() => setAddressVerificationPending(false));
   }, [queryClient]);
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
+  const handleCopyAddress = async (address: string) => {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success("Deposit address copied");
+    } catch {
+      toast.error("Could not copy address. Please select and copy it manually.");
+    }
+  };
   const handleGenerateAddress = async (assetId: string) => {
     setGeneratingAssetId(assetId);
     try {
@@ -206,6 +217,7 @@ function Page() {
       </Dialog>
       <section className="mt-3">
         <h2 className="font-display text-lg font-semibold">Crypto Addresses</h2>
+        {addressVerificationPending ? <p role="status" className="mt-2 rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm text-muted-foreground">Verifying deposit addresses with Breet… Copying and QR display are paused until verification finishes.</p> : null}
         {addressVerificationNotice ? <p role="alert" className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">{addressVerificationNotice}</p> : null}
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
           {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-lg border border-border bg-card p-2 shadow-sm sm:rounded-xl sm:p-3" aria-label={`${asset.name} wallet card`}>
@@ -223,10 +235,10 @@ function Page() {
                 <div>
                   <p className="break-all rounded-md bg-secondary px-2 py-1 font-mono text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">{asset.address.address}</p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    <button type="button" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] hover:bg-secondary sm:px-2 sm:py-1 sm:text-xs">
+                    <button type="button" disabled={addressVerificationPending || Boolean(addressVerificationNotice)} onClick={() => void handleCopyAddress(asset.address!.address)} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:px-2 sm:py-1 sm:text-xs">
                       <Copy className="size-3" /> Copy
                     </button>
-                    <button type="button" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] hover:bg-secondary sm:px-2 sm:py-1 sm:text-xs">
+                    <button type="button" disabled={addressVerificationPending || Boolean(addressVerificationNotice)} onClick={() => setQrAddress({ address: asset.address!.address, name: asset.name, network: asset.network })} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:px-2 sm:py-1 sm:text-xs">
                       <QrCode className="size-3" /> QR code
                     </button>
                   </div>
@@ -236,7 +248,7 @@ function Page() {
                   <p className="rounded-md bg-secondary px-2 py-1 text-[10px] leading-3 text-muted-foreground sm:text-[11px] sm:leading-[14px]">
                     {data.providerConfigured ? "Generate your permanent Breet deposit address." : "Breet credentials are not configured yet."}
                   </p>
-                  <Button size="sm" className="h-7 text-xs" disabled={!data.providerConfigured || generatingAssetId !== null} onClick={() => void handleGenerateAddress(asset.id)}>
+                  <Button size="sm" className="h-7 text-xs" disabled={!data.providerConfigured || generatingAssetId !== null || addressVerificationPending} onClick={() => void handleGenerateAddress(asset.id)}>
                     {generatingAssetId === asset.id ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
                     {generatingAssetId === asset.id ? "Generating…" : "Generate address"}
                   </Button>
@@ -252,6 +264,19 @@ function Page() {
           ))}
         </div>
       </section>
+      <Dialog open={qrAddress !== null} onOpenChange={(open) => { if (!open) setQrAddress(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{qrAddress?.name} deposit QR code</DialogTitle>
+            <DialogDescription>Scan only with a wallet sending on the {qrAddress?.network} network. Sending on another network may result in permanent loss.</DialogDescription>
+          </DialogHeader>
+          {qrAddress ? <div className="mx-auto grid max-w-full justify-items-center gap-3 rounded-lg bg-white p-4">
+            <QRCode value={qrAddress.address} size={220} level="M" style={{ height: "auto", maxWidth: "100%", width: "220px" }} />
+            <p className="max-w-full break-all text-center font-mono text-xs text-slate-900">{qrAddress.address}</p>
+            <Button className="w-full" onClick={() => void handleCopyAddress(qrAddress.address)}><Copy className="mr-2 size-4" />Copy address</Button>
+          </div> : null}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
