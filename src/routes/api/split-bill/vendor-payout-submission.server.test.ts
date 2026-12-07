@@ -15,8 +15,8 @@ import {
   handleVendorPayoutSubmissionPost,
   handleVendorPayoutReconciliationPost,
   type VendorPayoutSubmissionDatabase,
-  type VendorSettlementProvider,
 } from "./vendor-payout-submission";
+import type { VendorSettlementProvider } from "@/lib/vendor-settlement-provider.server";
 
 const preparationId = "61000000-0000-4000-8000-000000000001";
 const billId = "61000000-0000-4000-8000-000000000002";

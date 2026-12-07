@@ -7,32 +7,11 @@ export type VendorPayoutSubmissionDatabase = Pick<
   "from" | "rpc"
 >;
 
-export type VendorSettlementProviderResult =
-  | { outcome: "successful"; providerReference: string; currency: string; amount: number; transferId: string }
-  | { outcome: "pending" }
-  | { outcome: "rejected"; errorCode: string }
-  | { outcome: "unknown"; errorCode: string };
-
-export interface VendorSettlementProvider {
-  readonly enabled: boolean;
-  submit(input: {
-    providerReference: string;
-    amount: number;
-    currency: "NGN";
-    beneficiaryId: string;
-  }): Promise<VendorSettlementProviderResult>;
-  reconcile?(input: { providerReference: string }): Promise<VendorSettlementProviderResult>;
-}
-
-export const disabledVendorSettlementProvider: VendorSettlementProvider = {
-  enabled: false,
-  async submit() {
-    return { outcome: "unknown", errorCode: "PROVIDER_DISABLED" };
-  },
-  async reconcile() {
-    return { outcome: "unknown", errorCode: "PROVIDER_DISABLED" };
-  },
-};
+import {
+  disabledVendorSettlementProvider,
+  type VendorSettlementProvider,
+  type VendorSettlementProviderResult,
+} from "@/lib/vendor-settlement-provider.server";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{16,200}$/;
