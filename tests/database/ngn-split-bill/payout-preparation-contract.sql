@@ -381,8 +381,18 @@ BEGIN
       RAISE EXCEPTION 'Rejected direct completion changed funded settlement';
     END IF;
     IF has_function_privilege('authenticated',
+       'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE')
+       OR NOT has_function_privilege('service_role',
        'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE') THEN
-      RAISE EXCEPTION 'Authenticated role must not execute settlement finalization';
+      RAISE EXCEPTION 'Settlement finalization execute permissions are not restricted to service_role';
+    END IF;
+    IF has_table_privilege('service_role',
+       'public.ngn_vendor_settlement_finalization_guards','INSERT')
+       OR has_table_privilege('service_role',
+       'public.ngn_vendor_settlement_finalization_guards','UPDATE')
+       OR has_table_privilege('service_role',
+       'public.ngn_vendor_settlement_finalization_guards','DELETE') THEN
+      RAISE EXCEPTION 'Service role must not write transaction-scoped finalization guards directly';
     END IF;
     -- The CI workflow races independent PostgreSQL sessions against this
     -- committed successful attempt; until that guarded call, remain funded.
