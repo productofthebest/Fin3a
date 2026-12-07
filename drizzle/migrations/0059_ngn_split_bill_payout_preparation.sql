@@ -2,6 +2,9 @@
 -- This migration creates an immutable preparation record only. It does not
 -- call Flutterwave, move funds, debit wallets, or mark a settlement complete.
 
+ALTER TABLE public.split_bill_vendor_beneficiaries
+  ADD CONSTRAINT split_bill_vendor_beneficiary_id_bill_unique UNIQUE (id,bill_id);
+
 CREATE TABLE public.split_bill_vendor_payout_preparations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   settlement_id uuid NOT NULL UNIQUE
@@ -124,15 +127,16 @@ BEGIN
   SELECT count(*) INTO _participant_count
   FROM public.split_bill_participants
   WHERE bill_id=_bill.id;
-  SELECT count(*),count(*) FILTER (WHERE p.status='collected')
+  SELECT count(DISTINCT p.participant_id),
+         count(DISTINCT p.participant_id) FILTER (WHERE p.status='collected')
   INTO _payment_count,_collected_payment_count
   FROM public.split_bill_participant_payments p
   WHERE p.bill_id=_bill.id;
-  SELECT count(*),COALESCE(sum(h.amount),0)
+  SELECT count(DISTINCT h.participant_id),COALESCE(sum(h.amount),0)
   INTO _collected_hold_count,_hold_total
   FROM public.split_bill_settlement_holds h
   WHERE h.settlement_id=_settlement.id AND h.status='collected';
-  SELECT count(*),COALESCE(sum(l.amount),0)
+  SELECT count(DISTINCT l.hold_id),COALESCE(sum(l.amount),0)
   INTO _collection_journal_count,_journal_total
   FROM public.split_bill_settlement_ledger l
   WHERE l.settlement_id=_settlement.id
@@ -162,6 +166,9 @@ BEGIN
     JOIN public.split_bill_settlement_holds h ON h.payment_id=p.id
     JOIN public.account_ledger a ON a.id=p.ledger_id
     WHERE p.bill_id=_bill.id
+      AND p.id=(SELECT latest.id FROM public.split_bill_participant_payments latest
+               WHERE latest.participant_id=p.participant_id
+               ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
       AND (p.status<>'collected' OR h.status<>'collected'
         OR a.status<>'completed' OR a.kind<>'withdrawal'
         OR a.currency<>'NGN' OR a.amount<>p.amount
