@@ -80,8 +80,15 @@ export const getAdminCryptoAssets = createServerFn({ method: "GET" })
     await requireAdmin(context.supabase, context.userId);
     const { data, error } = await (context.supabase as any).from("crypto_assets").select("*").order("symbol").order("network");
     if (error) throw new Error("Could not load crypto assets.");
+    const { data: addressHistory, error: historyError } = await (context.supabase as any)
+      .from("crypto_address_history")
+      .select("id, user_id, asset_id, provider_wallet_id, address, replaced_at")
+      .order("replaced_at", { ascending: false })
+      .limit(50);
+    if (historyError) throw new Error("Could not load Breet address history.");
     return {
       assets: (data ?? []) as CryptoAsset[],
+      addressHistory: addressHistory ?? [],
       providerConfigured: breetConfig().configured,
       environment: breetConfig().environment,
     };
