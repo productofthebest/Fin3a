@@ -15,7 +15,6 @@ on:
       - "src/routes/api/split-bill/vendor-payout-submission.ts"
       - "src/routes/api/split-bill/vendor-payout-submission.server.test.ts"
       - "src/lib/vendor-settlement-provider.server.ts"
-      - "tests/database/ngn-split-bill/payout-preparation-contract.sql"
       - ".github/workflows/ngn-split-bill-postgres.yml"
   workflow_dispatch:
 
