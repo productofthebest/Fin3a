@@ -113,6 +113,46 @@ export const setCryptoAssetEnabled = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const reconcileMyCryptoAddresses = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: addresses, error } = await context.supabase.from("crypto_addresses")
+      .select("id, asset_id, address, provider_wallet_id, status")
+      .eq("user_id", context.userId)
+      .eq("status", "active")
+      .limit(30);
+    if (error) throw new Error("Could not load your crypto addresses for verification.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let updated = 0;
+    let unchanged = 0;
+    let needsReview = 0;
+    for (const address of addresses ?? []) {
+      if (!address.provider_wallet_id) { needsReview += 1; continue; }
+      try {
+        const rawWallet = await breetRequest("/trades/wallets/" + encodeURIComponent(address.provider_wallet_id));
+        const providerWallet = z.object({
+          id: z.string().min(8).max(120),
+          address: z.string().min(8).max(200),
+        }).safeParse(rawWallet);
+        if (!providerWallet.success || providerWallet.data.id !== address.provider_wallet_id) { needsReview += 1; continue; }
+        const { data: result, error: syncError } = await (supabaseAdmin as any).rpc("sync_breet_crypto_address", {
+          _user_id: context.userId,
+          _asset_id: address.asset_id,
+          _provider_wallet_id: providerWallet.data.id,
+          _verified_address: providerWallet.data.address,
+        });
+        if (syncError || !result?.address) { needsReview += 1; continue; }
+        if (result.status === "updated") updated += 1;
+        else unchanged += 1;
+      } catch {
+        // Provider failure never replaces or hides the last verified address.
+        needsReview += 1;
+      }
+    }
+    return { checked: (addresses ?? []).length, updated, unchanged, needsReview };
+  });
+
 export const generateCryptoAddress = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
