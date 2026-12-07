@@ -149,6 +149,13 @@ export async function handleVendorPayoutSubmissionPost(
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
 
+    if (!result || typeof result !== "object"
+      || !["successful", "pending", "rejected", "unknown"].includes(result.outcome)) {
+      await transition(database, attempt.attempt_id, "unknown", { errorCode: "MALFORMED_PROVIDER_RESULT" });
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+
     if (result.outcome === "rejected") {
       const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_REJECTED";
       await transition(database, attempt.attempt_id, "failed", { errorCode });
@@ -168,7 +175,7 @@ export async function handleVendorPayoutSubmissionPost(
     }
 
     if (result.providerReference !== attempt.provider_reference || result.currency !== "NGN"
-      || result.amount !== Number(preparation.amount) || !result.transferId.trim()) {
+      || result.amount !== Number(preparation.amount) || typeof result.transferId !== "string" || !result.transferId.trim()) {
       await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_EVIDENCE_MISMATCH" });
       return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
