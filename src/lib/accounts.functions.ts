@@ -52,7 +52,7 @@ export const getAccountsOverview = createServerFn({ method: "GET" })
       country: prefs?.country ?? "NG",
       cryptoAssets: (assets ?? []).map((asset) => ({
         ...asset,
-        address: (addresses ?? []).find((a) => a.asset_id === asset.id && a.provider_wallet_id) ?? null,
+        address: (addresses ?? []).find((a) => a.asset_id === asset.id && a.provider_wallet_id && a.status === "active") ?? null,
       })),
       fxRate: Number(fx?.ngn_per_usd ?? DEFAULT_NGN_PER_USD),
       fxUpdatedAt: fx?.updated_at ?? null,
