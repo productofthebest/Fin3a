@@ -112,6 +112,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.create_crypto_address(
+  _user_id uuid,
   _asset_id uuid,
   _address text,
   _provider_wallet_id text
@@ -122,9 +123,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  _user_id uuid := auth.uid();
   _result public.crypto_addresses%ROWTYPE;
 BEGIN
+  IF auth.role() IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'forbidden'; END IF;
   IF _user_id IS NULL THEN RAISE EXCEPTION 'unauthorized'; END IF;
   IF length(btrim(COALESCE(_address, ''))) < 8 OR length(_address) > 200
      OR length(btrim(COALESCE(_provider_wallet_id, ''))) < 8 OR length(_provider_wallet_id) > 120 THEN
@@ -151,7 +152,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_sync_breet_crypto_assets(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_set_crypto_asset_active(uuid, boolean) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.create_crypto_address(uuid, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_crypto_address(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_sync_breet_crypto_assets(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_set_crypto_asset_active(uuid, boolean) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_crypto_address(uuid, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_crypto_address(uuid, uuid, text, text) TO service_role;
