@@ -27,7 +27,7 @@ CREATE TABLE public.split_bill_vendor_beneficiaries (
   bank_code text NOT NULL,
   bank_name text NOT NULL,
   account_name text NOT NULL,
-  account_number_last4 text NOT NULL CHECK (account_number_last4 ~ '^\\d{4}$'),
+  account_number_last4 text NOT NULL CHECK (account_number_last4 ~ '^[0-9]{4}$'),
   verification_status text NOT NULL DEFAULT 'pending'
     CHECK (verification_status IN ('pending', 'verified', 'failed')),
   verified_at timestamptz,
