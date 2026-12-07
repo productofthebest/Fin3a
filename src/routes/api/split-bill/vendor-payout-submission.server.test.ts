@@ -146,4 +146,38 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     expect(mismatchResponse.status).toBe(202);
     expect(await mismatchResponse.json()).toEqual({ attempt: { id: attemptId, status: "unknown" } });
   });
+
+  it("reconciles an unknown attempt using its original reference without resubmitting", async () => {
+    mocks.from.mockImplementation((table: string) => query(
+      table === "split_bill_vendor_payout_attempts"
+        ? { id: attemptId, preparation_id: preparationId, provider_reference: reference, status: "unknown" }
+        : rows[table],
+    ));
+    const reconcile = vi.fn().mockResolvedValue({
+      outcome: "successful", providerReference: reference, currency: "NGN",
+      amount: 1250, transferId: "mock-reconciled-transfer",
+    });
+    const mockProvider: VendorSettlementProvider = {
+      enabled: true, submit: vi.fn(), reconcile,
+    };
+    const response = await handleVendorPayoutReconciliationPost(
+      new Request("http://localhost/api/split-bill/vendor-payout-reconciliation", {
+        method: "POST",
+        headers: { authorization: "Bearer test.jwt.token", "content-type": "application/json" },
+        body: JSON.stringify({ attemptId }),
+      }),
+      database,
+      mockProvider,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ attempt: { id: attemptId, status: "successful" } });
+    expect(reconcile).toHaveBeenCalledWith({ providerReference: reference });
+    expect(mockProvider.submit).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect((mocks.rpc.mock.calls[0] as [string, Record<string, unknown>])[1]).toMatchObject({
+      _attempt_id: attemptId, _next_status: "successful", _reconciliation: true,
+      _provider_reference: reference, _currency: "NGN", _amount: 1250,
+    });
+  });
+
 });
