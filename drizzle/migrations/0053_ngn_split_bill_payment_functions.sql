@@ -303,6 +303,7 @@ BEGIN
   IF NOT FOUND OR _ledger.status <> 'pending'
      OR _ledger.kind <> 'withdrawal'
      OR _ledger.user_id <> _payment.user_id
+     OR _ledger.account_id <> _hold.account_id
      OR _ledger.amount <> _payment.amount
      OR _ledger.currency <> 'NGN' THEN
     RAISE EXCEPTION 'Wallet reservation does not match the payment';
