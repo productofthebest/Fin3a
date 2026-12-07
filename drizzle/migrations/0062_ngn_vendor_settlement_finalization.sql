@@ -77,7 +77,7 @@ DECLARE
   _preparation public.split_bill_vendor_payout_preparations;
   _bill public.split_bills;
 BEGIN
-  IF auth.role() <> 'service_role' THEN
+  IF COALESCE(auth.role(), '') <> 'service_role' THEN
     RAISE EXCEPTION 'Service role required';
   END IF;
   IF _settlement_id IS NULL OR _attempt_id IS NULL THEN
