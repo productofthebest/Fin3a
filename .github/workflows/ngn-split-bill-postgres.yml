@@ -301,7 +301,7 @@ jobs:
               'qa-concurrent-collection-payment-key-01'
             )->>'payment_id';
             COMMIT;
-          ")
+          " | tail -n 1)
           if [[ -z "$payment_id" ]]; then
             echo "Could not create payment for collection/refund race"
             exit 1
