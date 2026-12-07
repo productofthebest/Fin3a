@@ -421,6 +421,13 @@
       "when": 1796640480000,
       "tag": "0059_breet_catalogue_and_webhook_allowlist_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796640540000,
+      "tag": "0060_breet_verified_address_reconciliation",
+      "breakpoints": true
     }
   ]
 }
