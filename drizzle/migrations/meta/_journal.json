@@ -421,6 +421,13 @@
       "when": 1796651395000,
       "tag": "0059_ngn_split_bill_payout_preparation",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796651396000,
+      "tag": "0060_ngn_split_bill_payout_preparation_immutability",
+      "breakpoints": true
     }
   ]
 }
