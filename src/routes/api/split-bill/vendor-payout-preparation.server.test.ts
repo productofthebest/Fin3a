@@ -149,6 +149,7 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
   });
 
   it("handles concurrent API retries without changing the preparation identity", async () => {
+    // The RPC mock represents the database authority; no application-level lock is introduced.
     const sharedResult = {
       status: "prepared",
       preparation_id: preparationId,
