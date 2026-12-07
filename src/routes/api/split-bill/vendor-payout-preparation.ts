@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { jsonError, verifyBearer } from "@/lib/api-auth.server";
 
+export type PayoutPreparationDatabase = Pick<
+  typeof import("@/integrations/supabase/client.server").supabaseAdmin,
+  "from" | "rpc"
+>;
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{16,200}$/;
 
@@ -12,7 +17,10 @@ type PreparationResult = {
   duplicate?: boolean;
 };
 
-export async function handleVendorPayoutPreparationPost(request: Request): Promise<Response> {
+export async function handleVendorPayoutPreparationPost(
+  request: Request,
+  database: PayoutPreparationDatabase,
+): Promise<Response> {
   const auth = await verifyBearer(request);
   if ("error" in auth) return auth.error;
 
@@ -29,9 +37,9 @@ export async function handleVendorPayoutPreparationPost(request: Request): Promi
   }
 
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: bill, error: billError } = await supabaseAdmin
-      .from("split_bills")
+    // Build a fresh query for each request; Supabase builders are mutable.
+    const billQuery = database.from("split_bills");
+    const { data: bill, error: billError } = await billQuery
       .select("id, creator_id, total_amount, currency, status, settlement_mode, settlement_status")
       .eq("id", billId)
       .maybeSingle();
@@ -50,7 +58,7 @@ export async function handleVendorPayoutPreparationPost(request: Request): Promi
     }
 
     const payoutReference = `F3SV-${randomUUID()}`;
-    const { data, error } = await supabaseAdmin.rpc("prepare_ngn_vendor_split_payout", {
+    const { data, error } = await database.rpc("prepare_ngn_vendor_split_payout", {
       _bill_id: billId,
       _payout_reference: payoutReference,
       _idempotency_key: idempotencyKey,
@@ -88,5 +96,13 @@ export async function handleVendorPayoutPreparationPost(request: Request): Promi
 }
 
 export const Route = createFileRoute("/api/split-bill/vendor-payout-preparation")({
-  server: { handlers: { POST: ({ request }) => handleVendorPayoutPreparationPost(request) } },
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        // Keep the service-role client inside the server-only route boundary.
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        return handleVendorPayoutPreparationPost(request, supabaseAdmin);
+      },
+    },
+  },
 });

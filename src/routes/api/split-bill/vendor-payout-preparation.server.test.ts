@@ -11,11 +11,16 @@ vi.mock("@/lib/api-auth.server", () => ({
   verifyBearer: mocks.verifyBearer,
   jsonError: (status: number, error: string) => Response.json({ error }, { status }),
 }));
-vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: mocks.from, rpc: mocks.rpc },
-}));
 
-import { handleVendorPayoutPreparationPost } from "./vendor-payout-preparation";
+import {
+  handleVendorPayoutPreparationPost,
+  type PayoutPreparationDatabase,
+} from "./vendor-payout-preparation";
+
+const database = {
+  from: mocks.from,
+  rpc: mocks.rpc,
+} as unknown as PayoutPreparationDatabase;
 
 const billId = "35000000-0000-4000-8000-000000000010";
 const preparationId = "45000000-0000-4000-8000-000000000010";
@@ -70,33 +75,36 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
     mocks.verifyBearer.mockResolvedValue({
       error: Response.json({ error: "unauthorized" }, { status: 401 }),
     });
-    const response = await handleVendorPayoutPreparationPost(request());
+    const response = await handleVendorPayoutPreparationPost(request(), database);
     expect(response.status).toBe(401);
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
   it("requires a valid bill ID and idempotency key", async () => {
-    const invalidBill = await handleVendorPayoutPreparationPost(request({ billId: "not-a-uuid" }));
+    const invalidBill = await handleVendorPayoutPreparationPost(
+      request({ billId: "not-a-uuid" }),
+      database,
+    );
     expect(invalidBill.status).toBe(400);
-    const invalidKey = await handleVendorPayoutPreparationPost(request({ billId }, "short"));
+    const invalidKey = await handleVendorPayoutPreparationPost(request({ billId }, "short"), database);
     expect(invalidKey.status).toBe(400);
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
   it("allows only the creator of an eligible NGN vendor bill", async () => {
     mocks.from.mockReturnValue(billQuery({ ...bill, creator_id: "another-user" }));
-    const forbidden = await handleVendorPayoutPreparationPost(request());
+    const forbidden = await handleVendorPayoutPreparationPost(request(), database);
     expect(forbidden.status).toBe(403);
     expect(mocks.rpc).not.toHaveBeenCalled();
 
     mocks.from.mockReturnValue(billQuery({ ...bill, settlement_status: "awaiting_payment" }));
-    const notFunded = await handleVendorPayoutPreparationPost(request());
+    const notFunded = await handleVendorPayoutPreparationPost(request(), database);
     expect(notFunded.status).toBe(409);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("calls only the preparation RPC and returns a non-submitted preparation", async () => {
-    const response = await handleVendorPayoutPreparationPost(request());
+    const response = await handleVendorPayoutPreparationPost(request(), database);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
@@ -131,7 +139,7 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
       },
       error: null,
     });
-    const response = await handleVendorPayoutPreparationPost(request());
+    const response = await handleVendorPayoutPreparationPost(request(), database);
     expect(response.status).toBe(200);
     expect((await response.json()).preparation).toMatchObject({
       id: preparationId,
@@ -147,11 +155,20 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
       payout_reference: "F3SV-45000000-0000-4000-8000-000000000010",
       duplicate: true,
     };
+    const queryBuilders: ReturnType<typeof billQuery>[] = [];
+    mocks.from.mockImplementation(() => {
+      const query = billQuery(bill);
+      queryBuilders.push(query);
+      return query;
+    });
     mocks.rpc.mockImplementation(async () => ({ data: sharedResult, error: null }));
 
     const responses = await Promise.all(
       Array.from({ length: 12 }, () =>
-        handleVendorPayoutPreparationPost(request({ billId }, "vendor-payout-concurrent-key-01")),
+        handleVendorPayoutPreparationPost(
+          request({ billId }, "vendor-payout-concurrent-key-01"),
+          database,
+        ),
       ),
     );
 
@@ -161,13 +178,16 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
     expect(new Set(payloads.map((payload) => payload.preparation.payoutReference))).toEqual(
       new Set([sharedResult.payout_reference]),
     );
+    expect(mocks.from).toHaveBeenCalledTimes(12);
+    expect(queryBuilders).toHaveLength(12);
+    expect(new Set(queryBuilders).size).toBe(12);
     expect(mocks.rpc).toHaveBeenCalledTimes(12);
     expect(mocks.rpc.mock.calls.every((call) => call[0] === "prepare_ngn_vendor_split_payout")).toBe(true);
   });
 
   it("fails closed when the database cannot confirm preparation", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "internal database detail" } });
-    const response = await handleVendorPayoutPreparationPost(request());
+    const response = await handleVendorPayoutPreparationPost(request(), database);
     expect(response.status).toBe(409);
     expect(JSON.stringify(await response.json())).not.toContain("internal database detail");
   });
