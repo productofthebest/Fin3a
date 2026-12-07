@@ -132,6 +132,9 @@ export const generateCryptoAddress = createServerFn({ method: "POST" })
       .eq("asset_id", data.assetId)
       .maybeSingle();
     if (addressError) throw new Error("Could not check your existing crypto address.");
+    if (existing?.status === "active" && (!existing.provider_wallet_id || !existing.address)) {
+      throw new Error("Your existing crypto address needs administrator reconciliation. Fin3a will not generate a second wallet.");
+    }
     if (existing?.status === "active" && existing.address && existing.provider_wallet_id) {
       // Reconcile only against Breet's authenticated Fetch Wallet By ID endpoint.
       // If Breet is unavailable or its identity does not match, retain the last
