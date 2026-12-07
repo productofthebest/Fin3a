@@ -44,6 +44,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: feat/ngn-split-bill-bank-settlement
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install application dependencies
+        run: bun install --frozen-lockfile
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
@@ -93,6 +101,15 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f "$migration"
             echo "::endgroup::"
           done
+      - name: Run encryption and beneficiary API tests
+        run: bunx vitest run src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
+
+      - name: Lint encryption and beneficiary API files
+        run: bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts --rule 'prettier/prettier: off'
+
+      - name: Check encryption and beneficiary API formatting
+        run: bunx prettier --check src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
+
       - name: Run database schema assertions
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/schema-contract.sql
 
