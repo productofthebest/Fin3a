@@ -60,24 +60,27 @@ BEGIN
   WHERE id=_preparation_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Payout preparation not found'; END IF;
 
+  -- Resolve an idempotency key first so a key reused across preparations
+  -- can never return another bill's attempt identity.
   SELECT * INTO _existing
   FROM public.split_bill_vendor_payout_attempts
-  WHERE idempotency_key=_idempotency_key OR preparation_id=_preparation_id
-  ORDER BY created_at DESC LIMIT 1;
+  WHERE idempotency_key=_idempotency_key;
   IF FOUND THEN
-    IF _existing.preparation_id<>_preparation_id
-       OR (_existing.idempotency_key<>_idempotency_key
-           AND _existing.status<>'failed') THEN
-      RETURN jsonb_build_object('status','attempt_exists','attempt_id',_existing.id,
-        'attempt_status',_existing.status,'provider_reference',_existing.provider_reference);
+    IF _existing.preparation_id<>_preparation_id THEN
+      RAISE EXCEPTION 'Payout attempt idempotency key conflict';
     END IF;
-    IF _existing.idempotency_key=_idempotency_key THEN
-      RETURN jsonb_build_object('status','existing','attempt_id',_existing.id,
-        'attempt_status',_existing.status,'provider_reference',_existing.provider_reference);
-    END IF;
+    RETURN jsonb_build_object('status','existing','attempt_id',_existing.id,
+      'attempt_status',_existing.status,'provider_reference',_existing.provider_reference);
   END IF;
 
-  IF _existing.id IS NOT NULL AND _existing.status<>'failed' THEN
+  SELECT * INTO _existing
+  FROM public.split_bill_vendor_payout_attempts
+  WHERE preparation_id=_preparation_id
+  ORDER BY created_at DESC,id DESC LIMIT 1;
+  IF FOUND AND _existing.status<>'failed' THEN
+    RETURN jsonb_build_object('status','attempt_exists','attempt_id',_existing.id,
+      'attempt_status',_existing.status,'provider_reference',_existing.provider_reference);
+  END IF;
     RAISE EXCEPTION 'Previous payout attempt is unresolved';
   END IF;
   IF _provider_reference=_preparation.payout_reference
