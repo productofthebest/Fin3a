@@ -41,6 +41,11 @@ BEGIN
     RAISE EXCEPTION 'Invalid Breet asset catalogue';
   END IF;
 
+  -- A full sync is authoritative: assets omitted by Breet are no longer available.
+  UPDATE public.crypto_assets
+  SET provider_is_active = false, updated_at = now()
+  WHERE provider_asset_id IS NOT NULL;
+
   FOR _item IN SELECT value FROM jsonb_array_elements(_assets) LOOP
     _provider_asset_id := nullif(btrim(_item->>'id'), '');
     _identifier := nullif(btrim(_item->>'identifier'), '');
@@ -56,14 +61,16 @@ BEGIN
 
     SELECT id INTO _existing_id
     FROM public.crypto_assets
-    WHERE symbol = _symbol AND network = _network
-    ORDER BY id
+    WHERE provider_identifier = _identifier
+       OR (symbol = _symbol AND network = _network)
+    ORDER BY CASE WHEN provider_identifier = _identifier THEN 0 ELSE 1 END, id
     LIMIT 1;
 
     IF _existing_id IS NOT NULL THEN
       UPDATE public.crypto_assets
       SET name = _name,
           min_deposit = _minimum,
+          active = CASE WHEN provider_identifier IS NULL THEN _provider_active ELSE active END,
           provider_asset_id = _provider_asset_id,
           provider_identifier = _identifier,
           provider_is_active = _provider_active,
