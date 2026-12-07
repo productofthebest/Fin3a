@@ -118,12 +118,13 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     });
     const response = await handleVendorPayoutSubmissionPost(request(), database, provider(mockSubmit));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ attempt: { id: attemptId, status: "successful" } });
+    const payload = await response.json();
+    expect(payload).toEqual({ attempt: { id: attemptId, status: "successful" } });
     expect(mockSubmit).toHaveBeenCalledWith({
       providerReference: reference, amount: 1250, currency: "NGN", beneficiaryId,
     });
     expect(mocks.rpc).toHaveBeenCalledTimes(3);
-    const serialized = JSON.stringify(await response.clone().json());
+    const serialized = JSON.stringify(payload);
     expect(serialized).not.toContain(beneficiaryId);
     expect(serialized).not.toMatch(/[0-9]{10}/);
   });
