@@ -51,12 +51,29 @@ export async function handleBreetWebhook(request: Request): Promise<Response> {
 
   let raw: string;
   try {
-    raw = await request.text();
+    if (!request.body) throw new Error("Missing body");
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return Response.json({ error: "Payload too large." }, { status: 413, headers: { "Cache-Control": "no-store" } });
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return Response.json({ error: "Invalid request body." }, { status: 400, headers: { "Cache-Control": "no-store" } });
-  }
-  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
-    return Response.json({ error: "Payload too large." }, { status: 413, headers: { "Cache-Control": "no-store" } });
   }
 
   let json: unknown;
