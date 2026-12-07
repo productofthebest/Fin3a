@@ -218,6 +218,24 @@ BEGIN
       RAISE EXCEPTION 'Idempotent attempt request did not return original attempt';
     END IF;
 
+    v_result := public.create_ngn_vendor_payout_attempt(
+      v_id,'F3SV-59000000000040008000000000000013',
+      'qa-payout-attempt-idempotency-02'
+    );
+    IF v_result->>'status'<>'attempt_exists'
+       OR (v_result->>'attempt_id')::uuid<>v_attempt_id THEN
+      RAISE EXCEPTION 'A second active attempt was not blocked';
+    END IF;
+    IF (SELECT count(*) FROM public.split_bill_vendor_payout_attempts
+        WHERE preparation_id=v_id AND status IN ('queued','submitting','pending','unknown'))<>1 THEN
+      RAISE EXCEPTION 'More than one active payout attempt exists';
+    END IF;
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'funded' THEN
+      RAISE EXCEPTION 'Queued attempt must not change settlement status';
+    END IF;
+
+    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
     BEGIN
       PERFORM public.transition_ngn_vendor_payout_attempt(
         v_attempt_id,'successful','F3SV-59000000000040008000000000000011',
@@ -227,8 +245,6 @@ BEGIN
     EXCEPTION WHEN raise_exception THEN
       IF SQLERRM='Mismatched amount unexpectedly succeeded' THEN RAISE; END IF;
     END;
-
-    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
     PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'unknown',NULL,NULL,NULL,NULL,'TIMEOUT');
     BEGIN
       PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
