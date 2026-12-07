@@ -198,6 +198,16 @@ BEGIN
   END;
 
 
+  IF has_table_privilege('service_role','public.split_bill_vendor_payout_preparations','INSERT')
+     OR has_table_privilege('service_role','public.split_bill_vendor_payout_preparations','UPDATE')
+     OR has_table_privilege('service_role','public.split_bill_vendor_payout_preparations','DELETE')
+     OR has_table_privilege('service_role','public.split_bill_vendor_payout_preparations','TRUNCATE') THEN
+    RAISE EXCEPTION 'Service role must read payout preparations but cannot mutate or truncate immutable snapshots';
+  END IF;
+  IF NOT has_table_privilege('service_role','public.split_bill_vendor_payout_preparations','SELECT') THEN
+    RAISE EXCEPTION 'Service role must retain read access to payout preparations';
+  END IF;
+
   IF has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','INSERT')
      OR has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','UPDATE')
      OR has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','DELETE') THEN
