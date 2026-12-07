@@ -118,7 +118,7 @@ describe("POST /api/split-bill/vendor-beneficiary", () => {
       _bank_name: "Access Bank", _account_name: "Verified Vendor Ltd",
       _account_number_last4: "6789", _key_version: "v1",
     });
-    expect(args["_ciphertext"]).toMatch(/^\\\\x[0-9a-f]{76}$/);
+    expect(args["_ciphertext"]).toMatch(/^\\x[0-9a-f]{76}$/);
     expect(args["_ciphertext"]).not.toContain(accountNumber);
   });
 
