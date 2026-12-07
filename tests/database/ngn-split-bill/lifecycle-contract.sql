@@ -12,6 +12,8 @@ BEGIN
  INSERT INTO public.split_bill_participants(bill_id,user_id,amount) VALUES(bill,a,50) RETURNING id INTO pa;
  INSERT INTO public.split_bill_participants(bill_id,user_id,amount) VALUES(bill,b,50) RETURNING id INTO pb;
  INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status) VALUES(bill,100,'awaiting_acceptance');
+ INSERT INTO public.split_bill_vendor_beneficiaries(bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at) VALUES(bill,c,'044','Access Bank','QA Vendor','1234','verified',now()) RETURNING id INTO aa;
+ INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version) VALUES(aa,decode(repeat('00',38),'hex'),'v1');
  INSERT INTO public.accounts(user_id,currency) VALUES(a,'NGN') RETURNING id INTO aa;
  INSERT INTO public.accounts(user_id,currency) VALUES(b,'NGN') RETURNING id INTO ab;
  INSERT INTO public.account_ledger(user_id,account_id,kind,status,amount,currency,provider,provider_ref)
