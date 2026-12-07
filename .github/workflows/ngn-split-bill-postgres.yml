@@ -93,7 +93,9 @@ jobs:
           done
       - name: Run database schema assertions
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/schema-contract.sql
-      - name: Verify vendor Split Bill database contract
+
+      - name: Run vendor Split Bill lifecycle behaviour tests
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/lifecycle-contract.sql      - name: Verify vendor Split Bill database contract
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
