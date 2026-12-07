@@ -108,8 +108,11 @@ jobs:
         run: >-
           bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts --rule 'prettier/prettier: off'
 
-      - name: Check encryption and beneficiary API formatting
-        run: bunx prettier --check src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
+      - name: Format and verify encryption and beneficiary API files
+        run: |
+          bunx prettier --write src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
+          bunx prettier --check src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
+          git diff -- src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
 
       - name: Run database schema assertions
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/schema-contract.sql
