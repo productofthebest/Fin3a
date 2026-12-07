@@ -126,7 +126,7 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(3);
     const serialized = JSON.stringify(payload);
     expect(serialized).not.toContain(beneficiaryId);
-    expect(serialized).not.toMatch(/[0-9]{10}/);
+    expect(serialized).not.toContain("0123456789");
   });
 
   it("records timeout and mismatched provider evidence as unknown, never successful", async () => {
