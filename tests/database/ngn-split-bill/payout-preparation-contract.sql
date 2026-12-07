@@ -92,6 +92,23 @@ BEGIN
      'qa-payout-collection-journal-01','qa-payout-collection-ref-01');
 
   PERFORM set_config('request.jwt.claim.role','service_role',true);
+  -- Incomplete collection is rejected even if an upstream status is forged.
+  UPDATE public.split_bill_participant_payments SET status='failed',collected_at=NULL
+  WHERE id='59000000-0000-4000-8000-000000000009';
+  BEGIN
+    PERFORM public.prepare_ngn_vendor_split_payout(
+      '59000000-0000-4000-8000-000000000001',
+      'F3SV-59000000000040008000000000000005',
+      'qa-payout-preparation-idempotency-04',
+      '59000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'Incomplete payment unexpectedly passed preparation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='Incomplete payment unexpectedly passed preparation' THEN RAISE; END IF;
+  END;
+  UPDATE public.split_bill_participant_payments
+  SET status='collected',collected_at=now()
+  WHERE id='59000000-0000-4000-8000-000000000009';
   v_result := public.prepare_ngn_vendor_split_payout(
     '59000000-0000-4000-8000-000000000001',
     'F3SV-59000000000040008000000000000001',
@@ -160,20 +177,6 @@ BEGIN
     IF SQLERRM='Non-creator unexpectedly prepared a payout' THEN RAISE; END IF;
   END;
 
-  -- Incomplete collection is rejected even if an upstream status is forged.
-  UPDATE public.split_bill_participant_payments SET status='failed',collected_at=NULL
-  WHERE id='59000000-0000-4000-8000-000000000009';
-  BEGIN
-    PERFORM public.prepare_ngn_vendor_split_payout(
-      '59000000-0000-4000-8000-000000000001',
-      'F3SV-59000000000040008000000000000005',
-      'qa-payout-preparation-idempotency-04',
-      '59000000-0000-4000-8000-000000000002'
-    );
-    RAISE EXCEPTION 'Incomplete payment unexpectedly passed preparation';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM='Incomplete payment unexpectedly passed preparation' THEN RAISE; END IF;
-  END;
 END $$;
 
 ROLLBACK;
