@@ -123,7 +123,10 @@ export const generateCryptoAddress = createServerFn({ method: "POST" })
     const wallet = z.object({ id: z.string().min(8).max(120), address: z.string().min(8).max(200) }).safeParse(raw);
     if (!wallet.success) throw new Error("Breet did not return a valid wallet address.");
 
-    const { data: saved, error: saveError } = await (supabase as any).rpc("create_crypto_address", {
+    // Persist only through the service-role-only RPC after Breet has returned a real address.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: saved, error: saveError } = await (supabaseAdmin as any).rpc("create_crypto_address", {
+      _user_id: userId,
       _asset_id: data.assetId,
       _address: wallet.data.address,
       _provider_wallet_id: wallet.data.id,
