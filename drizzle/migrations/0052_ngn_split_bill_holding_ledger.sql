@@ -63,6 +63,47 @@ CREATE INDEX split_bill_holds_settlement_status_idx
 CREATE INDEX split_bill_holds_user_created_idx
   ON public.split_bill_settlement_holds(user_id,created_at DESC);
 
+
+-- Prevent a hold from pointing at somebody else's wallet or an unrelated
+-- ledger row. The linked wallet entry must be the NGN withdrawal reservation
+-- for exactly this participant and amount.
+CREATE FUNCTION public.validate_split_bill_settlement_hold()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.accounts a
+    JOIN public.account_ledger l
+      ON l.account_id=a.id
+     AND l.user_id=a.user_id
+     AND l.currency=a.currency
+    JOIN public.split_bill_participant_payments p
+      ON p.id=NEW.payment_id
+     AND p.bill_id=NEW.bill_id
+     AND p.participant_id=NEW.participant_id
+     AND p.user_id=NEW.user_id
+    WHERE a.id=NEW.account_id
+      AND a.user_id=NEW.user_id
+      AND a.currency='NGN'
+      AND l.id=NEW.wallet_ledger_id
+      AND l.kind='withdrawal'
+      AND l.amount=NEW.amount
+      AND l.currency='NGN'
+      AND p.amount=NEW.amount
+  ) THEN
+    RAISE EXCEPTION 'Settlement hold must match the participant NGN wallet reservation';
+  END IF;
+  RETURN NEW;
+END;
+$;
+REVOKE ALL ON FUNCTION public.validate_split_bill_settlement_hold() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER split_bill_settlement_hold_validate
+  BEFORE INSERT OR UPDATE ON public.split_bill_settlement_holds
+  FOR EACH ROW EXECUTE FUNCTION public.validate_split_bill_settlement_hold();
+
 -- Append-only subledger for the segregated amount owed to participants/vendor.
 -- Credits increase the amount held for this bill; debits reduce it. This is
 -- accounting evidence, not a bank account or proof of external cash custody.
