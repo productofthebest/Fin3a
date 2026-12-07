@@ -121,7 +121,7 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     expect(mockSubmit).toHaveBeenCalledWith({
       providerReference: reference, amount: 1250, currency: "NGN", beneficiaryId,
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
     const serialized = JSON.stringify(await response.clone().json());
     expect(serialized).not.toContain(beneficiaryId);
     expect(serialized).not.toMatch(/[0-9]{10}/);
