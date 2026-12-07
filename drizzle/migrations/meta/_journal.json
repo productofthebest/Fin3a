@@ -386,6 +386,13 @@
       "when": 1796640180000,
       "tag": "0054_breet_address_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796640240000,
+      "tag": "0055_breet_webhook_and_deposit_intents",
+      "breakpoints": true
     }
   ]
 }
