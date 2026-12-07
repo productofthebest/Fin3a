@@ -409,10 +409,11 @@ jobs:
           fi
 
           audit=$(psql -X -Atqc "
+            SELECT set_config('request.jwt.claim.role','service_role',true);
             SELECT public.audit_ngn_vendor_split_settlement(
               '32000000-0000-4000-8000-000000000001'
             )->>'status';
-          ")
+          " | tail -n 1)
           if [[ "$audit" != "consistent" ]]; then
             echo "Settlement audit failed after concurrent refund: $audit"
             exit 1
