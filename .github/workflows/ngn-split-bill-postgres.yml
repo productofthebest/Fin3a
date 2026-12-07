@@ -105,7 +105,8 @@ jobs:
         run: bunx vitest run src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
 
       - name: Lint encryption and beneficiary API files
-        run: bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts --rule 'prettier/prettier: off'
+        run: >-
+          bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts --rule 'prettier/prettier: off'
 
       - name: Check encryption and beneficiary API formatting
         run: bunx prettier --check src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts
