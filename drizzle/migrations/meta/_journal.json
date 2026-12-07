@@ -372,6 +372,13 @@
       "when": 1796640060000,
       "tag": "0052_breet_asset_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796640120000,
+      "tag": "0053_breet_asset_sync_metadata",
+      "breakpoints": true
     }
   ]
 }
