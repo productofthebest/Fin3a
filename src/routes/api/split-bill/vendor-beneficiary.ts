@@ -57,33 +57,23 @@ export const Route = createFileRoute("/api/split-bill/vendor-beneficiary")({
 
           const beneficiaryId = randomUUID();
           const encrypted = encryptVendorBankAccount(accountNumber, beneficiaryId);
-          const { error: beneficiaryError } = await supabaseAdmin
-            .from("split_bill_vendor_beneficiaries")
-            .insert({
-              id: beneficiaryId,
-              bill_id: billId,
-              created_by: auth.userId,
-              country_code: "NG",
-              currency: "NGN",
-              bank_code: bankCode,
-              bank_name: bank.name,
-              account_name: resolved.accountName.trim(),
-              account_number_last4: accountNumber.slice(-4),
-              verification_status: "verified",
-              verified_at: new Date().toISOString(),
-            });
-          if (beneficiaryError) return jsonError(503, "The verified beneficiary could not be saved.");
-
-          const { error: secretError } = await supabaseAdmin
-            .from("split_bill_vendor_bank_secrets")
-            .insert({
-              beneficiary_id: beneficiaryId,
-              account_number_ciphertext: `\\x${encrypted.ciphertext.toString("hex")}`,
-              encryption_key_version: encrypted.keyVersion,
-            });
-          if (secretError) {
-            await supabaseAdmin.from("split_bill_vendor_beneficiaries").delete().eq("id", beneficiaryId);
-            console.error("vendor beneficiary secret persistence failed");
+          const { error: registrationError } = await supabaseAdmin.rpc(
+            "register_ngn_vendor_split_beneficiary",
+            {
+              _bill_id: billId,
+              _beneficiary_id: beneficiaryId,
+              _created_by: auth.userId,
+              _bank_code: bankCode,
+              _bank_name: bank.name,
+              _account_name: resolved.accountName.trim(),
+              _account_number_last4: accountNumber.slice(-4),
+              _ciphertext: `\\x${encrypted.ciphertext.toString("hex")}`,
+              _key_version: encrypted.keyVersion,
+              _verified_at: new Date().toISOString(),
+            },
+          );
+          if (registrationError) {
+            console.error("vendor beneficiary atomic registration failed");
             return jsonError(503, "The verified beneficiary could not be secured.");
           }
 
