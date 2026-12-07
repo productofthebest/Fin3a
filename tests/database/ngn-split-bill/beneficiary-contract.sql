@@ -7,7 +7,7 @@ DECLARE
   participant_user uuid := '35000000-0000-4000-8000-000000000002';
   bill uuid;
   participant uuid;
-  account_id uuid;
+  v_account_id uuid;
   beneficiary_id uuid := '35000000-0000-4000-8000-000000000003';
   result jsonb;
   failed boolean := false;
@@ -19,9 +19,9 @@ BEGIN
   VALUES(bill,participant_user,25,'accepted',now()) RETURNING id INTO participant;
   INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
   VALUES(bill,25,'awaiting_payment');
-  INSERT INTO public.accounts(user_id,currency) VALUES(participant_user,'NGN') RETURNING id INTO account_id;
+  INSERT INTO public.accounts(user_id,currency) VALUES(participant_user,'NGN') RETURNING id INTO v_account_id;
   INSERT INTO public.account_ledger(user_id,account_id,kind,status,amount,currency,provider,provider_ref)
-  VALUES(participant_user,account_id,'deposit','completed',100,'NGN','qa','qa-beneficiary-gate-funds');
+  VALUES(participant_user,v_account_id,'deposit','completed',100,'NGN','qa','qa-beneficiary-gate-funds');
 
   PERFORM set_config('request.jwt.claim.sub',participant_user::text,true);
   BEGIN
@@ -32,7 +32,7 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Payment was authorised without a verified beneficiary'; END IF;
   IF EXISTS(SELECT 1 FROM public.split_bill_participant_payments WHERE bill_id=bill)
-     OR EXISTS(SELECT 1 FROM public.account_ledger WHERE account_id=account_id AND kind='withdrawal') THEN
+     OR EXISTS(SELECT 1 FROM public.account_ledger WHERE account_id=v_account_id AND kind='withdrawal') THEN
     RAISE EXCEPTION 'Missing beneficiary created a payment or wallet reservation';
   END IF;
 
