@@ -18,6 +18,11 @@ UPDATE public.crypto_assets
 SET active = false
 WHERE provider_identifier IS NULL;
 
+-- Never render legacy/unverified address strings as provider-issued deposit addresses.
+UPDATE public.crypto_addresses
+SET status = 'disabled'
+WHERE provider_wallet_id IS NULL;
+
 CREATE OR REPLACE FUNCTION public.admin_sync_breet_crypto_assets(_assets jsonb)
 RETURNS integer
 LANGUAGE plpgsql
