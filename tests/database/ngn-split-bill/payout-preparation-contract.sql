@@ -184,7 +184,7 @@ BEGIN
     RAISE EXCEPTION 'Immutable payout preparation record was changed or deleted';
   END IF;
   BEGIN
-    TRUNCATE public.split_bill_vendor_payout_preparations;
+    TRUNCATE public.split_bill_vendor_payout_preparations CASCADE;
     RAISE EXCEPTION 'Payout preparation truncate unexpectedly succeeded';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='Payout preparation truncate unexpectedly succeeded' THEN RAISE; END IF;
