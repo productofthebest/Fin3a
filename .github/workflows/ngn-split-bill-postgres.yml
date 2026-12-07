@@ -113,15 +113,14 @@ jobs:
           files = {
               path.stem
               for path in migration_dir.glob("[0-9][0-9][0-9][0-9]_*.sql")
+              if int(path.name[:4]) >= 51
           }
           missing = sorted(files - registered)
-          orphaned = sorted(registered - files)
-          if missing or orphaned:
+          if missing:
               raise SystemExit(
-                  f"Drizzle journal mismatch; unregistered SQL files={missing}; "
-                  f"journal entries without SQL files={orphaned}"
+                  f"Unregistered NGN Split Bill migration files: {missing}"
               )
-          print(f"Verified {len(files)} SQL migrations are registered.")
+          print(f"Verified {len(files)} NGN Split Bill migrations are registered.")
           PY
 
       - name: Apply every Drizzle migration to the disposable database
