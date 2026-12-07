@@ -9,6 +9,7 @@ on:
       - "tests/database/ngn-split-bill/**"
       - "src/routes/api/split-bill/vendor-beneficiary.ts"
       - "src/routes/api/split-bill/vendor-beneficiary.server.test.ts"
+      - "tests/database/ngn-split-bill/payout-preparation-contract.sql"
       - ".github/workflows/ngn-split-bill-postgres.yml"
   workflow_dispatch:
 
@@ -131,6 +132,9 @@ jobs:
 
       - name: Run mixed settlement retry, abort and refund integrity tests
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/mixed-settlement-integrity.sql
+
+      - name: Run NGN vendor payout preparation contract tests
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/payout-preparation-contract.sql
 
       - name: Run concurrent payment authorisation test with independent PostgreSQL sessions
         run: |
