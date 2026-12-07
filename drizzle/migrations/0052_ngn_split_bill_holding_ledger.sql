@@ -63,6 +63,11 @@ CREATE INDEX split_bill_holds_settlement_status_idx
 CREATE INDEX split_bill_holds_user_created_idx
   ON public.split_bill_settlement_holds(user_id,created_at DESC);
 
+-- Required by the journal's composite foreign key: prove the hold,
+-- settlement and bill are the same linked record.
+ALTER TABLE public.split_bill_settlement_holds
+  ADD CONSTRAINT split_bill_holds_id_settlement_bill_unique
+  UNIQUE (id,settlement_id,bill_id);
 
 -- Prevent a hold from pointing at somebody else's wallet or an unrelated
 -- ledger row. The linked wallet entry must be the NGN withdrawal reservation
