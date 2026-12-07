@@ -41,12 +41,12 @@ function Page() {
     void reconcileMyCryptoAddresses().then((result) => {
       if (result.updated > 0) void queryClient.invalidateQueries({ queryKey: ["accounts", "overview"] });
       if (result.needsReview > 0) {
-        setAddressVerificationNotice("We couldn't verify one or more deposit addresses with Breet. Your last saved addresses have not been changed. Please contact support and wait for verification before sending crypto.");
+        setAddressVerificationNotice("We couldn't verify one or more deposit addresses with Breet. Only addresses verified directly with Breet were updated; unverified addresses remain unchanged. Please contact support and wait for verification before sending crypto.");
       } else {
         setAddressVerificationNotice(null);
       }
     }).catch(() => {
-      setAddressVerificationNotice("Breet address verification is temporarily unavailable. Your saved addresses have not been changed. Please wait until verification is restored before sending crypto.");
+      setAddressVerificationNotice("Breet address verification is temporarily unavailable. No unverified address was changed. Please wait until verification is restored before sending crypto.");
     });
   }, [queryClient]);
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
