@@ -7,6 +7,8 @@ on:
     paths:
       - "drizzle/migrations/**"
       - "tests/database/ngn-split-bill/**"
+      - "src/routes/api/split-bill/vendor-beneficiary.ts"
+      - "src/routes/api/split-bill/vendor-beneficiary.server.test.ts"
       - ".github/workflows/ngn-split-bill-postgres.yml"
   workflow_dispatch:
 
