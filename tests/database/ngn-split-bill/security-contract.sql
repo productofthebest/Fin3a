@@ -62,7 +62,7 @@ BEGIN
        'public.respond_to_ngn_vendor_split_bill(uuid,text)','EXECUTE')
      OR has_function_privilege('anon',
        'public.respond_to_ngn_vendor_split_bill(uuid,text)','EXECUTE')
-     OR has_function_privilege('authenticated',
+     OR NOT has_function_privilege('authenticated',
        'public.authorize_ngn_vendor_split_payment(uuid,text)','EXECUTE')
      OR has_function_privilege('anon',
        'public.authorize_ngn_vendor_split_payment(uuid,text)','EXECUTE') THEN
