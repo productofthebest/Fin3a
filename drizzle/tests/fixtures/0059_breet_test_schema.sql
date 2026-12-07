@@ -55,6 +55,15 @@ CREATE TABLE public.crypto_addresses (
   status text NOT NULL DEFAULT 'active',
   UNIQUE (user_id, asset_id)
 );
+
+-- Mirror the five legacy production catalogue rows observed during the read-only audit.
+INSERT INTO public.crypto_assets (symbol, name, network, min_deposit, active) VALUES
+  ('BTC', 'Bitcoin', 'Bitcoin', 0.0001, true),
+  ('ETH', 'Ethereum', 'ERC20', 0.01, true),
+  ('USDC', 'USD Coin', 'ERC20', 10, true),
+  ('USDT', 'Tether', 'ERC20', 10, true),
+  ('USDT', 'Tether', 'TRC20', 1, true);
+
 CREATE TABLE public.accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid()
 );
