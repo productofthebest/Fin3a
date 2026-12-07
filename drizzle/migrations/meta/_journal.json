@@ -393,6 +393,13 @@
       "when": 1796640240000,
       "tag": "0055_breet_webhook_and_deposit_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796640300000,
+      "tag": "0056_breet_webhook_concurrency_and_quote_guards",
+      "breakpoints": true
     }
   ]
 }
