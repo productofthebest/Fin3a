@@ -263,6 +263,161 @@ jobs:
             exit 1
           fi
 
+      - name: Run concurrent collection confirmation and refund tests
+        run: |
+          # A fresh single-participant bill lets independent sessions race the
+          # same collection confirmation, then race the same refund after abort.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.split_bills
+            (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+          VALUES
+            ('32000000-0000-4000-8000-000000000001',
+             '32000000-0000-4000-8000-000000000002',
+             'QA concurrent collection and refund',100,'NGN','open','ngn_vendor','awaiting_payment');
+          INSERT INTO public.split_bill_participants
+            (id,bill_id,user_id,amount,acceptance_status,accepted_at)
+          VALUES
+            ('32000000-0000-4000-8000-000000000003',
+             '32000000-0000-4000-8000-000000000001',
+             '32000000-0000-4000-8000-000000000004',
+             100,'accepted',now());
+          INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
+          VALUES ('32000000-0000-4000-8000-000000000001',100,'awaiting_payment');
+          INSERT INTO public.accounts(id,user_id,currency)
+          VALUES ('32000000-0000-4000-8000-000000000005',
+                  '32000000-0000-4000-8000-000000000004','NGN');
+          INSERT INTO public.account_ledger
+            (user_id,account_id,kind,status,amount,currency,provider,provider_ref)
+          VALUES ('32000000-0000-4000-8000-000000000004',
+                  '32000000-0000-4000-8000-000000000005',
+                  'deposit','completed',200,'NGN','qa','qa-concurrent-refund-funds-01');
+          SQL
+
+          payment_id=$(psql -X -v ON_ERROR_STOP=1 -Atqc "
+            BEGIN;
+            SELECT set_config('request.jwt.claim.sub','32000000-0000-4000-8000-000000000004',true);
+            SELECT public.authorize_ngn_vendor_split_payment(
+              '32000000-0000-4000-8000-000000000003',
+              'qa-concurrent-collection-payment-key-01'
+            )->>'payment_id';
+            COMMIT;
+          ")
+          if [[ -z "$payment_id" ]]; then
+            echo "Could not create payment for collection/refund race"
+            exit 1
+          fi
+
+          set -euo pipefail
+          mkdir -p /tmp/ngn-split-collection-race
+          for i in $(seq 1 12); do
+            (
+              psql -X -v ON_ERROR_STOP=1 -Atqc "
+                BEGIN;
+                SELECT set_config('request.jwt.claim.role','service_role',true);
+                SELECT public.confirm_ngn_vendor_split_collection(
+                  '$payment_id','qa-concurrent-collection-reference-01'
+                );
+                COMMIT;
+              " > "/tmp/ngn-split-collection-race/$i.out" 2>&1
+            ) &
+          done
+          wait
+
+          for result in /tmp/ngn-split-collection-race/*.out; do
+            grep -Eq '"status": "(collected|fully_funded)"' "$result" || {
+              cat "$result"
+              echo "A concurrent collection confirmation returned an unexpected result"
+              exit 1
+            }
+          done
+
+          collection_counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_settlement_ledger
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'
+                 AND entry_type='participant_collection'),
+              (SELECT COALESCE(sum(amount),0) FROM public.split_bill_settlement_ledger
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'
+                 AND entry_type='participant_collection' AND direction='credit'),
+              (SELECT collected_amount FROM public.split_bill_settlements
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE payment_id='$payment_id' AND status='collected'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE id=(SELECT ledger_id FROM public.split_bill_participant_payments
+                         WHERE id='$payment_id') AND status='completed');
+          ")
+          if [[ "$collection_counts" != "1|100.00|100.00|1|1" ]]; then
+            echo "Concurrent collection invariant failed; expected 1|100.00|100.00|1|1, got: $collection_counts"
+            exit 1
+          fi
+
+          psql -v ON_ERROR_STOP=1 -c "
+            SELECT set_config('request.jwt.claim.role','service_role',false);
+            SELECT public.abort_ngn_vendor_split_settlement(
+              '32000000-0000-4000-8000-000000000001',
+              'qa-concurrent-refund-abort-01'
+            );
+          "
+
+          mkdir -p /tmp/ngn-split-refund-race
+          for i in $(seq 1 12); do
+            (
+              psql -X -v ON_ERROR_STOP=1 -Atqc "
+                BEGIN;
+                SELECT set_config('request.jwt.claim.role','service_role',true);
+                SELECT public.refund_ngn_vendor_split_collection(
+                  '$payment_id','qa-concurrent-refund-reference-01'
+                );
+                COMMIT;
+              " > "/tmp/ngn-split-refund-race/$i.out" 2>&1
+            ) &
+          done
+          wait
+
+          for result in /tmp/ngn-split-refund-race/*.out; do
+            grep -q '"status": "refunded"' "$result" || {
+              cat "$result"
+              echo "A concurrent refund request returned an unexpected result"
+              exit 1
+            }
+          done
+
+          refund_counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_settlement_ledger
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'
+                 AND entry_type='participant_refund'),
+              (SELECT COALESCE(sum(amount),0) FROM public.split_bill_settlement_ledger
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'
+                 AND entry_type='participant_refund' AND direction='debit'),
+              (SELECT collected_amount FROM public.split_bill_settlements
+               WHERE bill_id='32000000-0000-4000-8000-000000000001'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE payment_id='$payment_id' AND status='refunded'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE account_id='32000000-0000-4000-8000-000000000005'
+                 AND provider='fin3a_split_bill_refund'
+                 AND provider_ref='qa-concurrent-refund-reference-01'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE account_id='32000000-0000-4000-8000-000000000005'
+                 AND kind='transfer_in' AND provider='fin3a_split_bill_refund');
+          ")
+          if [[ "$refund_counts" != "1|100.00|0.00|1|1|1" ]]; then
+            echo "Concurrent refund invariant failed; expected 1|100.00|0.00|1|1|1, got: $refund_counts"
+            exit 1
+          fi
+
+          audit=$(psql -X -Atqc "
+            SELECT public.audit_ngn_vendor_split_settlement(
+              '32000000-0000-4000-8000-000000000001'
+            )->>'status';
+          ")
+          if [[ "$audit" != "consistent" ]]; then
+            echo "Settlement audit failed after concurrent refund: $audit"
+            exit 1
+          fi
+
       - name: Verify vendor Split Bill database contract
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
