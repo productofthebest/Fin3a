@@ -58,7 +58,7 @@ BEGIN
  VALUES(bill,b,50,'accepted') RETURNING id INTO pb;
  INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
  VALUES(bill,100,'awaiting_payment');
- INSERT INTO public.accounts(user_id,currency) VALUES(a,'NGN') RETURNING id INTO acct;
+ SELECT id INTO acct FROM public.accounts WHERE user_id=a AND currency='NGN';
  INSERT INTO public.account_ledger(user_id,account_id,kind,status,amount,currency,provider,provider_ref)
  VALUES(a,acct,'deposit','completed',100,'NGN','qa','qa-failure-deposit');
  PERFORM set_config('request.jwt.claim.sub',a::text,true);
