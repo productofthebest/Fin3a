@@ -15,7 +15,8 @@ for i in $(seq 1 12); do
          FROM public.split_bill_vendor_payout_attempts a
          JOIN public.split_bill_vendor_payout_preparations p ON p.id=a.preparation_id
          WHERE p.settlement_id='59000000-0000-4000-8000-000000000005'
-         ORDER BY a.created_at DESC LIMIT 1)
+           AND a.status='successful'
+         LIMIT 1)
       );
       COMMIT;
     " > "/tmp/ngn-vendor-finalization-race/$i.out" 2>&1; then
