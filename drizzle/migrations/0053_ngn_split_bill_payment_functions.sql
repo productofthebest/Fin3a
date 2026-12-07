@@ -200,9 +200,9 @@ BEGIN
   END IF;
 
   INSERT INTO public.split_bill_participant_payments(
-    bill_id,participant_id,user_id,amount,idempotency_key,status,authorised_at
+    bill_id,participant_id,user_id,amount,idempotency_key,status
   ) VALUES (
-    _bill.id,_participant.id,auth.uid(),_amount,_idempotency_key,'awaiting_authorisation',now()
+    _bill.id,_participant.id,auth.uid(),_amount,_idempotency_key,'awaiting_authorisation'
   ) RETURNING id INTO _payment_id;
 
   _reference := 'F3SB-' || replace(_payment_id::text,'-','');
@@ -214,7 +214,7 @@ BEGIN
   ) RETURNING id INTO _ledger_id;
 
   UPDATE public.split_bill_participant_payments
-  SET status='reserved',ledger_id=_ledger_id,updated_at=now()
+  SET status='reserved',ledger_id=_ledger_id,authorised_at=now(),updated_at=now()
   WHERE id=_payment_id;
 
   UPDATE public.split_bill_participants
