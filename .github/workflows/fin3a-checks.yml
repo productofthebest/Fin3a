@@ -7,6 +7,7 @@ on:
     branches:
       - feat/flutterwave-international-capabilities
       - feat/flutterwave-webhook-security
+      - feat/breet-crypto-wallet-address-admin
 
 permissions:
   contents: read
@@ -82,6 +83,7 @@ jobs:
           src/test/fx-quotes.test.ts
           src/test/flutterwave-db.test.ts
           src/components/withdrawal-workspace.tsx
+          src/routes/_authenticated/accounts.tsx
           src/lib/withdrawal-options.ts
           src/lib/withdrawal-options.test.ts
           --rule 'prettier/prettier: off'
@@ -89,6 +91,7 @@ jobs:
         run: >-
           bunx prettier --check
           src/components/withdrawal-workspace.tsx
+          src/routes/_authenticated/accounts.tsx
           src/lib/withdrawal-options.ts
           src/lib/withdrawal-options.test.ts
       - name: Build production application
