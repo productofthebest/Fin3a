@@ -157,28 +157,22 @@ jobs:
             }
           done
 
-          psql -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          DECLARE payment_count integer; hold_count integer; debit_count integer;
-                  unique_payments integer;
-          BEGIN
-            SELECT count(*),count(DISTINCT id)
-              INTO payment_count,unique_payments
-            FROM public.split_bill_participant_payments
-            WHERE participant_id='30000000-0000-4000-8000-000000000003';
-            SELECT count(*) INTO hold_count
-            FROM public.split_bill_settlement_holds
-            WHERE participant_id='30000000-0000-4000-8000-000000000003';
-            SELECT count(*) INTO debit_count
-            FROM public.account_ledger
-            WHERE account_id='30000000-0000-4000-8000-000000000005'
-              AND provider='fin3a_split_bill_hold';
-            IF payment_count<>1 OR unique_payments<>1 OR hold_count<>1 OR debit_count<>1 THEN
-              RAISE EXCEPTION 'Concurrency invariant failed: payments %, unique %, holds %, debits %',
-                payment_count,unique_payments,hold_count,debit_count;
-            END IF;
-          END $;
-          SQL
+          counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE participant_id='30000000-0000-4000-8000-000000000003'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE participant_id='30000000-0000-4000-8000-000000000003'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE account_id='30000000-0000-4000-8000-000000000005'
+                 AND provider='fin3a_split_bill_hold'),
+              (SELECT count(DISTINCT id) FROM public.split_bill_participant_payments
+               WHERE participant_id='30000000-0000-4000-8000-000000000003');
+          ")
+          if [[ "$counts" != "1|1|1|1" ]]; then
+            echo "Concurrency invariant failed; expected 1|1|1|1, got: $counts"
+            exit 1
+          fi
 
       - name: Verify vendor Split Bill database contract
         run: |
