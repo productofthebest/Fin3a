@@ -100,6 +100,9 @@ jobs:
       - name: Run vendor Split Bill failure-path tests
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/failure-contract.sql
 
+      - name: Run mixed settlement retry, abort and refund integrity tests
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/mixed-settlement-integrity.sql
+
       - name: Run concurrent payment authorisation test with independent PostgreSQL sessions
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
