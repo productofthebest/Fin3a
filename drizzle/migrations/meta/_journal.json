@@ -358,6 +358,27 @@
       "when": 1794119172466,
       "tag": "0050_international_withdrawal_isolated_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796651386000,
+      "tag": "0051_ngn_split_bill_vendor_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796651387000,
+      "tag": "0052_ngn_split_bill_holding_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796651388000,
+      "tag": "0053_ngn_split_bill_payment_functions",
+      "breakpoints": true
     }
   ]
 }
