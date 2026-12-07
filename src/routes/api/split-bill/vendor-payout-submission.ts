@@ -21,11 +21,15 @@ export interface VendorSettlementProvider {
     currency: "NGN";
     beneficiaryId: string;
   }): Promise<VendorSettlementProviderResult>;
+  reconcile?(input: { providerReference: string }): Promise<VendorSettlementProviderResult>;
 }
 
 export const disabledVendorSettlementProvider: VendorSettlementProvider = {
   enabled: false,
   async submit() {
+    return { outcome: "unknown", errorCode: "PROVIDER_DISABLED" };
+  },
+  async reconcile() {
     return { outcome: "unknown", errorCode: "PROVIDER_DISABLED" };
   },
 };

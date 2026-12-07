@@ -12,7 +12,8 @@ vi.mock("@/lib/api-auth.server", () => ({
 }));
 
 import {
-  handleVendorPayoutSubmissionPost,\n  handleVendorPayoutReconciliationPost,
+  handleVendorPayoutSubmissionPost,
+  handleVendorPayoutReconciliationPost,
   type VendorPayoutSubmissionDatabase,
   type VendorSettlementProvider,
 } from "./vendor-payout-submission";
