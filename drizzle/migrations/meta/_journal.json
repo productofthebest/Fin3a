@@ -435,6 +435,20 @@
       "when": 1796651397000,
       "tag": "0061_ngn_split_bill_vendor_payout_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796651398000,
+      "tag": "0062_ngn_vendor_settlement_finalization",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796651399000,
+      "tag": "0063_ngn_split_bill_payout_preparation_least_privilege",
+      "breakpoints": true
     }
   ]
 }
