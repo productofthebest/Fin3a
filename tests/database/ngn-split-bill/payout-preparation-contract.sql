@@ -330,6 +330,31 @@ BEGIN
            WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
       RAISE EXCEPTION 'Successful attempt must not finalize settlement until guarded finalization is invoked';
     END IF;
+    -- A successful attempt cannot be reused against a different settlement.
+    INSERT INTO public.split_bills
+      (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+    VALUES
+      ('59100000-0000-4000-8000-000000000001',
+       '59000000-0000-4000-8000-000000000002',
+       'QA unrelated funded settlement',100,'NGN','open','ngn_vendor','funded');
+    INSERT INTO public.split_bill_settlements
+      (id,bill_id,expected_amount,collected_amount,status,funded_at)
+    VALUES
+      ('59100000-0000-4000-8000-000000000005',
+       '59100000-0000-4000-8000-000000000001',100,100,'funded',now());
+    BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59100000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Attempt unexpectedly finalized an unrelated settlement';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Attempt unexpectedly finalized an unrelated settlement' THEN RAISE; END IF;
+    END;
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59100000-0000-4000-8000-000000000005')<>'funded' THEN
+      RAISE EXCEPTION 'Mismatched settlement was changed by finalization';
+    END IF;
+
     -- Direct service-role table writes must not bypass the finalizer.
     BEGIN
       UPDATE public.split_bill_settlements
