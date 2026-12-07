@@ -215,3 +215,94 @@ export const Route = createFileRoute("/api/split-bill/vendor-payout-submission")
     },
   },
 });
+
+
+export async function handleVendorPayoutReconciliationPost(
+  request: Request,
+  database: VendorPayoutSubmissionDatabase,
+  provider: VendorSettlementProvider,
+): Promise<Response> {
+  const auth = await verifyBearer(request);
+  if ("error" in auth) return auth.error;
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonError(400, "Invalid vendor payout reconciliation request.");
+  }
+  const attemptId = typeof (body as Record<string, unknown>)["attemptId"] === "string"
+    ? String((body as Record<string, unknown>)["attemptId"]).trim() : "";
+  if (!UUID_PATTERN.test(attemptId)) return jsonError(400, "A valid attempt ID is required.");
+  if (!provider.enabled || !provider.reconcile) return jsonError(503, "Vendor payout reconciliation is disabled.");
+
+  try {
+    const attemptQuery = database.from("split_bill_vendor_payout_attempts");
+    const { data: attempt, error: attemptError } = await attemptQuery
+      .select("id,preparation_id,provider_reference,status").eq("id", attemptId).maybeSingle();
+    if (attemptError || !attempt) return jsonError(404, "Vendor payout attempt not found.");
+    if (!["pending", "unknown"].includes(attempt.status)) {
+      return jsonError(409, "Only pending or unknown payout attempts can be reconciled.");
+    }
+    const prepQuery = database.from("split_bill_vendor_payout_preparations");
+    const { data: preparation, error: prepError } = await prepQuery
+      .select("id,bill_id,amount,currency,prepared_by").eq("id", attempt.preparation_id).maybeSingle();
+    if (prepError || !preparation) return jsonError(404, "Vendor payout preparation not found.");
+    const billQuery = database.from("split_bills");
+    const { data: bill, error: billError } = await billQuery
+      .select("id,creator_id").eq("id", preparation.bill_id).maybeSingle();
+    if (billError || !bill) return jsonError(404, "Vendor Split Bill not found.");
+    if (bill.creator_id !== auth.userId || preparation.prepared_by !== auth.userId) {
+      return jsonError(403, "Only the bill creator can reconcile this vendor payout.");
+    }
+
+    let result: VendorSettlementProviderResult;
+    try {
+      // Always query the original provider reference; reconciliation never submits a transfer.
+      result = await provider.reconcile({ providerReference: attempt.provider_reference });
+    } catch {
+      return Response.json({ attempt: { id: attempt.id, status: attempt.status } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.outcome === "unknown") {
+      return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.outcome === "pending") {
+      const { error } = await transition(database, attempt.id, "pending", { reconciliation: true });
+      if (error) return jsonError(503, "Payout reconciliation could not be recorded.");
+      return Response.json({ attempt: { id: attempt.id, status: "pending" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.outcome === "rejected") {
+      const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_REJECTED";
+      const { error } = await transition(database, attempt.id, "failed", { errorCode, reconciliation: true });
+      if (error) return jsonError(503, "Payout reconciliation could not be recorded.");
+      return Response.json({ attempt: { id: attempt.id, status: "failed", errorCode } },
+        { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.providerReference !== attempt.provider_reference || result.currency !== preparation.currency
+      || result.currency !== "NGN" || result.amount !== Number(preparation.amount)
+      || !result.transferId.trim()) {
+      return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    const { error } = await transition(database, attempt.id, "successful", {
+      providerReference: result.providerReference, currency: result.currency,
+      amount: result.amount, transferId: result.transferId, reconciliation: true,
+    });
+    if (error) return jsonError(503, "Verified payout reconciliation could not be recorded.");
+    return Response.json({ attempt: { id: attempt.id, status: "successful" } },
+      { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return jsonError(503, "Vendor payout reconciliation is temporarily unavailable.");
+  }
+}
+
+export const ReconciliationRoute = createFileRoute("/api/split-bill/vendor-payout-reconciliation")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        return handleVendorPayoutReconciliationPost(request, supabaseAdmin, disabledVendorSettlementProvider);
+      },
+    },
+  },
+});
