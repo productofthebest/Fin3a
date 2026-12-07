@@ -7,6 +7,7 @@ on:
     paths:
       - "src/lib/ngn-vendor-bank-encryption.server.ts"
       - "src/lib/ngn-vendor-bank-encryption.server.test.ts"
+      - "src/routes/api/split-bill/vendor-beneficiary.ts"
       - ".github/workflows/ngn-vendor-bank-encryption.yml"
   workflow_dispatch:
 
