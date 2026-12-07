@@ -1,4 +1,4 @@
--- Isolated contract tests for NGN vendor payout preparation.
+-- Isolated contract tests for NGN vendor payout preparation and guarded finalization.
 -- This file runs only against the disposable PostgreSQL service in CI.
 \set ON_ERROR_STOP on
 BEGIN;
