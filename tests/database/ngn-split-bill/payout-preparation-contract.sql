@@ -294,29 +294,14 @@ BEGIN
        'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE') THEN
       RAISE EXCEPTION 'Authenticated role must not execute settlement finalization';
     END IF;
-    v_result := public.finalize_ngn_vendor_split_settlement(
-      '59000000-0000-4000-8000-000000000005',v_attempt_id
-    );
-    IF v_result->>'status'<>'completed'
-       OR v_result->>'attempt_id'<>v_attempt_id::text THEN
-      RAISE EXCEPTION 'Guarded settlement finalization returned unexpected result: %',v_result;
-    END IF;
+    -- The CI workflow races independent PostgreSQL sessions against this
+    -- committed successful attempt; until that guarded call, remain funded.
     IF (SELECT status FROM public.split_bill_settlements
-        WHERE id='59000000-0000-4000-8000-000000000005')<>'completed'
-       OR (SELECT completed_at FROM public.split_bill_settlements
-           WHERE id='59000000-0000-4000-8000-000000000005') IS NULL
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'funded'
        OR (SELECT settlement_status FROM public.split_bills
-           WHERE id='59000000-0000-4000-8000-000000000001')<>'completed' THEN
-      RAISE EXCEPTION 'Successful payout did not complete the matching bill and settlement';
+           WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
+      RAISE EXCEPTION 'Successful attempt must remain funded until finalization';
     END IF;
-    BEGIN
-      PERFORM public.finalize_ngn_vendor_split_settlement(
-        '59000000-0000-4000-8000-000000000005',v_attempt_id
-      );
-      RAISE EXCEPTION 'Already completed settlement unexpectedly finalized twice';
-    EXCEPTION WHEN raise_exception THEN
-      IF SQLERRM='Already completed settlement unexpectedly finalized twice' THEN RAISE; END IF;
-    END;
     IF (SELECT amount FROM public.split_bill_vendor_payout_preparations WHERE id=v_id)<>100 THEN
       RAISE EXCEPTION 'Attempt lifecycle mutated immutable preparation';
     END IF;
@@ -324,4 +309,4 @@ BEGIN
 
 END $$;
 
-ROLLBACK;
+COMMIT;
