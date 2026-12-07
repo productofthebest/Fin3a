@@ -241,8 +241,8 @@ BEGIN
 
   SELECT * INTO _settlement
   FROM public.split_bill_settlements WHERE bill_id=_payment.bill_id FOR UPDATE;
-  IF NOT FOUND OR _settlement.status NOT IN ('funding','funded','cancelled') THEN
-    RAISE EXCEPTION 'Settlement is not in a refundable pre-payout state';
+  IF NOT FOUND OR _settlement.status <> 'cancelled' OR _settlement.abort_reference IS NULL THEN
+    RAISE EXCEPTION 'Settlement must be explicitly aborted before participant refunds';
   END IF;
 
   SELECT * INTO _hold
@@ -329,7 +329,8 @@ DECLARE
   _refunds numeric(20,2);
   _valid boolean;
 BEGIN
-  IF NOT public.has_role(auth.uid(),'admin') THEN
+  IF COALESCE(current_setting('request.jwt.claim.role',true),'') <> 'service_role'
+     AND NOT public.has_role(auth.uid(),'admin') THEN
     RAISE EXCEPTION 'Not authorized';
   END IF;
   SELECT * INTO _settlement
