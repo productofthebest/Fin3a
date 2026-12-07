@@ -49,6 +49,37 @@ BEGIN
       AND b.verification_status='verified'
       AND octet_length(s.account_number_ciphertext)=38
   ) THEN RAISE EXCEPTION 'Beneficiary metadata and encrypted secret were not both persisted'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.split_bill_settlements
+    WHERE bill_id=bill AND vendor_beneficiary_id=v_beneficiary_id
+  ) THEN RAISE EXCEPTION 'Settlement was not bound to the registered beneficiary'; END IF;
+
+  failed := false;
+  BEGIN
+    UPDATE public.split_bill_vendor_beneficiaries
+    SET account_name='Substituted Vendor' WHERE id=v_beneficiary_id;
+  EXCEPTION WHEN raise_exception THEN
+    failed := true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Registered vendor beneficiary metadata was mutable'; END IF;
+
+  failed := false;
+  BEGIN
+    DELETE FROM public.split_bill_vendor_beneficiaries WHERE id=v_beneficiary_id;
+  EXCEPTION WHEN raise_exception THEN
+    failed := true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Registered vendor beneficiary could be deleted'; END IF;
+
+  failed := false;
+  BEGIN
+    UPDATE public.split_bill_settlements
+    SET vendor_beneficiary_id='35000000-0000-4000-8000-000000000099'
+    WHERE bill_id=bill;
+  EXCEPTION WHEN raise_exception THEN
+    failed := true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Settlement beneficiary snapshot could be rebound'; END IF;
 
   PERFORM set_config('request.jwt.claim.role','',true);
   PERFORM set_config('request.jwt.claim.sub',participant_user::text,true);
