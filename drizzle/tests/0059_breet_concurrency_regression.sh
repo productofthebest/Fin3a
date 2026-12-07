@@ -76,14 +76,7 @@ if ! grep -q '"status": "duplicate"' "$tmp_dir/session-b.out"; then
 fi
 
 event_count="$(psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
-  -v event_id="$event_id" \
-  -c "SELECT count(*) FROM public.breet_webhook_events WHERE event_id = :'event_id';" \
-  2>/dev/null || true)"
-if [[ "$event_count" != "1" ]]; then
-  # Use a safely quoted literal for the final assertion; event_id is generated above.
-  event_count="$(psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
-    -c "SELECT count(*) FROM public.breet_webhook_events WHERE event_id = '$event_id';")"
-fi
+  -c "SELECT count(*) FROM public.breet_webhook_events WHERE event_id = '$event_id';")"
 [[ "$event_count" == "1" ]] || {
   echo "Expected exactly one persisted webhook event, found: $event_count" >&2
   exit 1
