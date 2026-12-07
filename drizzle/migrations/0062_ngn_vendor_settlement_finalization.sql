@@ -131,10 +131,9 @@ BEGIN
      OR _attempt.successful_at IS NULL
      OR _attempt.provider_reference IS NULL
      OR btrim(_attempt.provider_reference) = ''
-     OR _attempt.provider_reference IS DISTINCT FROM _preparation.payout_reference
      OR _attempt.provider_transfer_id IS NULL
      OR btrim(_attempt.provider_transfer_id) = '' THEN
-    RAISE EXCEPTION 'A verified successful provider attempt matching the prepared payout reference is required';
+    RAISE EXCEPTION 'A verified successful provider attempt is required';
   END IF;
 
   IF _preparation.currency <> 'NGN'
