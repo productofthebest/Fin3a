@@ -1,6 +1,68 @@
 -- Finalize an NGN vendor settlement only from a database-validated successful attempt.
 -- This function records settlement completion; it never submits a provider transfer.
 
+-- A private transaction-scoped capability prevents service_role table grants
+-- from bypassing the guarded finalization function with direct UPDATE statements.
+CREATE TABLE public.ngn_vendor_settlement_finalization_guards (
+  transaction_id bigint NOT NULL,
+  settlement_id uuid NOT NULL,
+  bill_id uuid NOT NULL,
+  PRIMARY KEY (transaction_id, settlement_id)
+);
+REVOKE ALL ON public.ngn_vendor_settlement_finalization_guards
+  FROM PUBLIC, anon, authenticated, service_role;
+ALTER TABLE public.ngn_vendor_settlement_finalization_guards ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.guard_ngn_vendor_settlement_completion()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  _is_completing boolean;
+  _authorized boolean;
+BEGIN
+  IF TG_TABLE_NAME = 'split_bill_settlements' THEN
+    _is_completing := NEW.status = 'completed'
+      AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'completed');
+    IF _is_completing THEN
+      SELECT EXISTS (
+        SELECT 1 FROM public.ngn_vendor_settlement_finalization_guards g
+        WHERE g.transaction_id = txid_current()
+          AND g.settlement_id = NEW.id
+          AND g.bill_id = NEW.bill_id
+      ) INTO _authorized;
+    END IF;
+  ELSE
+    _is_completing := NEW.settlement_status = 'completed'
+      AND (TG_OP = 'INSERT' OR OLD.settlement_status IS DISTINCT FROM 'completed');
+    IF _is_completing THEN
+      SELECT EXISTS (
+        SELECT 1 FROM public.ngn_vendor_settlement_finalization_guards g
+        WHERE g.transaction_id = txid_current()
+          AND g.bill_id = NEW.id
+      ) INTO _authorized;
+    END IF;
+  END IF;
+
+  IF _is_completing AND NOT COALESCE(_authorized, false) THEN
+    RAISE EXCEPTION 'Vendor settlement completion requires guarded database finalization';
+  END IF;
+  RETURN NEW;
+END;
+$;
+REVOKE ALL ON FUNCTION public.guard_ngn_vendor_settlement_completion()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER split_bill_settlement_completion_guard
+BEFORE INSERT OR UPDATE ON public.split_bill_settlements
+FOR EACH ROW EXECUTE FUNCTION public.guard_ngn_vendor_settlement_completion();
+
+CREATE TRIGGER split_bill_completion_guard
+BEFORE INSERT OR UPDATE ON public.split_bills
+FOR EACH ROW EXECUTE FUNCTION public.guard_ngn_vendor_settlement_completion();
+
 CREATE OR REPLACE FUNCTION public.finalize_ngn_vendor_split_settlement(
   _settlement_id uuid,
   _attempt_id uuid
@@ -103,6 +165,10 @@ BEGIN
     RAISE EXCEPTION 'Persisted successful payout evidence is invalid';
   END IF;
 
+  INSERT INTO public.ngn_vendor_settlement_finalization_guards(
+    transaction_id, settlement_id, bill_id
+  ) VALUES (txid_current(), _settlement.id, _bill.id);
+
   UPDATE public.split_bill_settlements
   SET status = 'completed',
       payout_reference = _attempt.provider_reference,
@@ -128,6 +194,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Bill was not eligible for settlement completion';
   END IF;
+
+  DELETE FROM public.ngn_vendor_settlement_finalization_guards
+  WHERE transaction_id = txid_current()
+    AND settlement_id = _settlement.id;
 
   RETURN jsonb_build_object(
     'status', 'completed',
