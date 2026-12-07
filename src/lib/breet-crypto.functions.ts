@@ -127,12 +127,35 @@ export const generateCryptoAddress = createServerFn({ method: "POST" })
     }
 
     const { data: existing, error: addressError } = await supabase.from("crypto_addresses")
-      .select("id, address, status")
+      .select("id, address, status, provider_wallet_id")
       .eq("user_id", userId)
       .eq("asset_id", data.assetId)
       .maybeSingle();
     if (addressError) throw new Error("Could not check your existing crypto address.");
-    if (existing?.status === "active" && existing.address) return { address: existing.address };
+    if (existing?.status === "active" && existing.address && existing.provider_wallet_id) {
+      // Reconcile only against Breet's authenticated Fetch Wallet By ID endpoint.
+      // If Breet is unavailable or its identity does not match, retain the last
+      // verified Fin3a address and fail closed; never generate a replacement wallet.
+      const rawWallet = await breetRequest(`/trades/wallets/${encodeURIComponent(existing.provider_wallet_id)}`);
+      const providerWallet = z.object({
+        id: z.string().min(8).max(120),
+        address: z.string().min(8).max(200),
+      }).safeParse(rawWallet);
+      if (!providerWallet.success || providerWallet.data.id !== existing.provider_wallet_id) {
+        throw new Error("Breet wallet verification could not be confirmed. Your last verified deposit address is unchanged.");
+      }
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: synced, error: syncError } = await (supabaseAdmin as any).rpc("sync_breet_crypto_address", {
+        _user_id: userId,
+        _asset_id: data.assetId,
+        _provider_wallet_id: providerWallet.data.id,
+        _verified_address: providerWallet.data.address,
+      });
+      if (syncError || !synced?.address) {
+        throw new Error("Breet address reconciliation failed. Your last verified deposit address is unchanged.");
+      }
+      return { address: String(synced.address) };
+    }
 
     let raw: unknown;
     try {
