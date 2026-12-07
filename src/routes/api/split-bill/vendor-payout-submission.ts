@@ -221,7 +221,7 @@ export async function handleVendorPayoutReconciliationPost(
     const { data: attempt, error: attemptError } = await attemptQuery
       .select("id,preparation_id,provider_reference,status").eq("id", attemptId).maybeSingle();
     if (attemptError || !attempt) return jsonError(404, "Vendor payout attempt not found.");
-    if (!["pending", "unknown"].includes(attempt.status)) {
+    if (!["submitting", "pending", "unknown"].includes(attempt.status)) {
       return jsonError(409, "Only pending or unknown payout attempts can be reconciled.");
     }
     const prepQuery = database.from("split_bill_vendor_payout_preparations");
@@ -241,10 +241,12 @@ export async function handleVendorPayoutReconciliationPost(
       // Always query the original provider reference; reconciliation never submits a transfer.
       result = await provider.reconcile({ providerReference: attempt.provider_reference });
     } catch {
-      return Response.json({ attempt: { id: attempt.id, status: attempt.status } },
+      await transition(database, attempt.id, "unknown", { errorCode: "RECONCILIATION_OUTCOME_UNKNOWN", reconciliation: true });
+      return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     if (result.outcome === "unknown") {
+      await transition(database, attempt.id, "unknown", { errorCode: result.errorCode, reconciliation: true });
       return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
