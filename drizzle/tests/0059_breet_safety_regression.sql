@@ -19,7 +19,22 @@ DECLARE
   _identifier text := 'audit-identifier-' || gen_random_uuid()::text;
   _asset_id text;
   _identity_rejected boolean := false;
+  _legacy_asset_count integer;
 BEGIN
+  -- The five pre-Breet production assets must retain their active setting.
+  SELECT count(*) INTO _legacy_asset_count
+  FROM public.crypto_assets
+  WHERE provider_asset_id IS NULL
+    AND symbol IN ('BTC', 'ETH', 'USDC', 'USDT');
+  IF _legacy_asset_count <> 5 OR EXISTS (
+    SELECT 1 FROM public.crypto_assets
+    WHERE provider_asset_id IS NULL
+      AND symbol IN ('BTC', 'ETH', 'USDC', 'USDT')
+      AND (active IS DISTINCT FROM true OR provider_is_active IS DISTINCT FROM false)
+  ) THEN
+    RAISE EXCEPTION 'Legacy crypto catalogue rows were unexpectedly changed or made deposit-eligible';
+  END IF;
+
   -- Exercise the catalogue RPC as a real seeded admin; no production data is changed.
   SELECT user_id INTO _admin_id FROM public.user_roles WHERE role = 'admin' LIMIT 1;
   IF _admin_id IS NULL THEN
