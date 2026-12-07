@@ -48,8 +48,9 @@ BEGIN
    RAISE EXCEPTION 'Declined bill unexpectedly has payment attempts';
  END IF;
 
- -- A verified failed collection releases only the pending reservation and
- -- cancels an unfunded settlement; it must not mark the debit completed.
+ -- A verified failed collection releases only the pending reservation
+ -- and keeps the bill open for a fresh explicit authorisation; it must not
+ -- mark the debit completed or strand the participant in a cancelled bill.
  INSERT INTO public.split_bills(creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
  VALUES(c,'QA failed reservation',100,'NGN','open','ngn_vendor','awaiting_acceptance') RETURNING id INTO bill;
  INSERT INTO public.split_bill_participants(bill_id,user_id,amount,acceptance_status)
@@ -74,10 +75,39 @@ BEGIN
  IF (SELECT status FROM public.account_ledger WHERE id=(SELECT ledger_id FROM public.split_bill_participant_payments WHERE id=pay))<>'failed' THEN
    RAISE EXCEPTION 'Wallet reservation not marked failed';
  END IF;
- IF (SELECT status FROM public.split_bill_settlements WHERE bill_id=bill)<>'cancelled' THEN
-   RAISE EXCEPTION 'Unfunded settlement not cancelled after failed reservation';
+ IF (SELECT status FROM public.split_bill_settlements WHERE bill_id=bill)<>'awaiting_payment' THEN
+   RAISE EXCEPTION 'Failed reservation did not leave settlement retryable';
+ END IF;
+ IF (SELECT status FROM public.split_bills WHERE id=bill)<>'open' THEN
+   RAISE EXCEPTION 'Failed reservation unexpectedly closed the vendor bill';
  END IF;
  r:=public.release_failed_ngn_vendor_split_reservation(pay,'qa-provider-failure-01');
- IF r->>'status'<>'failed' THEN RAISE EXCEPTION 'Duplicate failure release is not idempotent: %',r; END IF;
+ IF r->>'status'<>'failed' OR r->>'duplicate'<>'true' THEN
+   RAISE EXCEPTION 'Duplicate failure release is not idempotent: %',r;
+ END IF;
+
+ -- A new explicit authorisation after definitive failure creates one new
+ -- attempt and one fresh reservation; the old attempt remains failed.
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
+ r:=public.authorize_ngn_vendor_split_payment(pa,'qa-failure-retry-key-0001');
+ IF r->>'status'<>'reserved' THEN
+   RAISE EXCEPTION 'Explicit retry after failed reservation was rejected: %',r;
+ END IF;
+ IF (SELECT count(*) FROM public.split_bill_participant_payments
+     WHERE participant_id=pa AND status='failed')<>1 THEN
+   RAISE EXCEPTION 'Original failed payment attempt was not preserved';
+ END IF;
+ IF (SELECT count(*) FROM public.split_bill_participant_payments
+     WHERE participant_id=pa AND status='reserved')<>1 THEN
+   RAISE EXCEPTION 'Retry did not create exactly one active payment attempt';
+ END IF;
+ IF (SELECT count(*) FROM public.split_bill_settlement_holds
+     WHERE participant_id=pa AND status='released')<>1 THEN
+   RAISE EXCEPTION 'Original failed reservation hold was not preserved as released';
+ END IF;
+ IF (SELECT count(*) FROM public.split_bill_settlement_holds
+     WHERE participant_id=pa AND status='reserved')<>1 THEN
+   RAISE EXCEPTION 'Retry did not create exactly one active hold';
+ END IF;
 END $$;
 ROLLBACK;
