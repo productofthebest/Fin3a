@@ -55,7 +55,8 @@ function samePositiveAmount(...values: Array<number | string | null | undefined>
     return false;
   }
   const amounts = values.map(Number);
-  return amounts.every(Number.isFinite) && amounts[0] > 0 && amounts.every((amount) => amount === amounts[0]);
+  return amounts[0] !== undefined && amounts[0] > 0
+    && amounts.every((amount) => Number.isFinite(amount) && amount === amounts[0]);
 }
 
 function isSameCompletedPayout(
