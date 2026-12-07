@@ -407,6 +407,13 @@
       "when": 1796640360000,
       "tag": "0057_breet_transaction_verification_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796640420000,
+      "tag": "0058_breet_deposit_intent_immutability",
+      "breakpoints": true
     }
   ]
 }
