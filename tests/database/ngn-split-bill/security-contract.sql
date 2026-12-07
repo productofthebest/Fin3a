@@ -12,12 +12,57 @@ BEGIN
     'split_bill_settlements',
     'split_bill_participant_payments',
     'split_bill_settlement_holds',
-    'split_bill_settlement_ledger'
+    'split_bill_settlement_ledger',
+    'split_bill_vendor_payout_preparations',
+    'split_bill_vendor_payout_attempts'
   ] LOOP
     IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass('public.'||t)) THEN
       RAISE EXCEPTION 'RLS is not enabled on public.%',t;
     END IF;
   END LOOP;
+
+  -- Payout preparations are readable only through the authenticated read policy;
+  -- attempts are server-only. Neither table may be mutated directly by API roles.
+  IF NOT has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_preparations','SELECT')
+     OR has_table_privilege('anon',
+       'public.split_bill_vendor_payout_preparations','SELECT')
+     OR has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_preparations','INSERT')
+     OR has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_preparations','UPDATE')
+     OR has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_preparations','DELETE')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_preparations','INSERT')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_preparations','UPDATE')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_preparations','DELETE')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_preparations','TRUNCATE') THEN
+    RAISE EXCEPTION 'Payout preparation table privileges are too broad';
+  END IF;
+  IF has_table_privilege('anon',
+       'public.split_bill_vendor_payout_attempts','SELECT')
+     OR has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_attempts','SELECT')
+     OR has_table_privilege('anon',
+       'public.split_bill_vendor_payout_attempts','INSERT')
+     OR has_table_privilege('authenticated',
+       'public.split_bill_vendor_payout_attempts','INSERT')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_attempts','INSERT')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_attempts','UPDATE')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_attempts','DELETE')
+     OR has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_attempts','TRUNCATE')
+     OR NOT has_table_privilege('service_role',
+       'public.split_bill_vendor_payout_attempts','SELECT') THEN
+    RAISE EXCEPTION 'Payout attempt table privileges are too broad';
+  END IF;
 
   -- Encrypted bank account data must not be readable or writable by client roles.
   IF has_table_privilege('anon','public.split_bill_vendor_bank_secrets','SELECT')
