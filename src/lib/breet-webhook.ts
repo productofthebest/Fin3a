@@ -8,6 +8,35 @@ export const BREET_WEBHOOK_ALLOWED_IPS = [
   "159.89.20.62",
 ] as const;
 
+// Keep this list aligned with the event names documented by Breet.
+// Unknown future events are retained as untracked evidence, never transaction state.
+export const BREET_WEBHOOK_DOCUMENTED_EVENTS = [
+  "trade.pending",
+  "trade.completed",
+  "trade.flagged",
+  "trade.deleted",
+  "trade.settlement.failed",
+  "trade.address.created",
+  "withdrawal.pending",
+  "withdrawal.processing",
+  "withdrawal.completed",
+  "withdrawal.reversed",
+  "withdrawal.rejected",
+] as const;
+
+const BREET_TRANSACTION_EVENTS = new Set<string>([
+  "trade.pending",
+  "trade.completed",
+  "trade.flagged",
+  "trade.deleted",
+  "trade.settlement.failed",
+  "withdrawal.pending",
+  "withdrawal.processing",
+  "withdrawal.completed",
+  "withdrawal.reversed",
+  "withdrawal.rejected",
+]);
+
 export const breetWebhookPayloadSchema = z.object({
   event: z.string().min(1).max(80),
   eventId: z.string().min(1).max(160),
@@ -33,7 +62,6 @@ export function isBreetTerminalEvent(event: string): boolean {
 }
 
 export function breetEventKind(event: string): "trade" | "withdrawal" | null {
-  if (event.startsWith("trade.") && event !== "trade.address.created") return "trade";
-  if (event.startsWith("withdrawal.")) return "withdrawal";
-  return null;
+  if (!BREET_TRANSACTION_EVENTS.has(event)) return null;
+  return event.startsWith("trade.") ? "trade" : "withdrawal";
 }
