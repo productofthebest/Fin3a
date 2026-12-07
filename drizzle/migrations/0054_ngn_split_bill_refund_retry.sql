@@ -238,7 +238,7 @@ BEGIN
 
   SELECT * INTO _settlement
   FROM public.split_bill_settlements WHERE bill_id=_payment.bill_id FOR UPDATE;
-  IF NOT FOUND OR _settlement.status NOT IN ('funding','funded') THEN
+  IF NOT FOUND OR _settlement.status NOT IN ('funding','funded','cancelled') THEN
     RAISE EXCEPTION 'Settlement is not in a refundable pre-payout state';
   END IF;
 
@@ -288,17 +288,19 @@ BEGIN
   _remaining := _settlement.collected_amount - _payment.amount;
   UPDATE public.split_bill_settlements
   SET collected_amount=_remaining,
-      status=CASE WHEN _remaining=0 THEN 'cancelled' ELSE 'funding' END,
+      status=CASE WHEN _settlement.status='cancelled' OR _remaining=0 THEN 'cancelled' ELSE 'funding' END,
       funded_at=NULL,updated_at=now()
   WHERE id=_settlement.id;
 
-  IF _remaining=0 THEN
+  IF _remaining=0 OR _settlement.status='cancelled' THEN
     UPDATE public.split_bills
     SET status='cancelled',settlement_status='cancelled',updated_at=now()
     WHERE id=_payment.bill_id;
   ELSE
     UPDATE public.split_bills
-    SET settlement_status='funding',updated_at=now()
+    SET settlement_status=CASE WHEN _settlement.status='cancelled' THEN 'cancelled' ELSE 'funding' END,
+        status=CASE WHEN _settlement.status='cancelled' THEN 'cancelled' ELSE status END,
+        updated_at=now()
     WHERE id=_payment.bill_id;
   END IF;
 
@@ -370,3 +372,54 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.audit_ngn_vendor_split_settlement(uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.audit_ngn_vendor_split_settlement(uuid) TO service_role;
+
+
+-- Explicit server-authorised abort. After this transition no payment retry or
+-- vendor payout is possible; collected shares can only move through refunds.
+CREATE OR REPLACE FUNCTION public.abort_ngn_vendor_split_settlement(
+  _bill_id uuid,
+  _abort_reference text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  _bill public.split_bills;
+  _settlement public.split_bill_settlements;
+BEGIN
+  IF _abort_reference IS NULL OR length(btrim(_abort_reference)) < 8
+     OR length(_abort_reference) > 200 THEN
+    RAISE EXCEPTION 'A valid abort reference is required';
+  END IF;
+
+  SELECT * INTO _bill FROM public.split_bills WHERE id=_bill_id FOR UPDATE;
+  IF NOT FOUND OR _bill.settlement_mode <> 'ngn_vendor' THEN
+    RETURN jsonb_build_object('status','unknown_vendor_bill');
+  END IF;
+
+  SELECT * INTO _settlement
+  FROM public.split_bill_settlements WHERE bill_id=_bill_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Settlement not found'; END IF;
+  IF _settlement.status='cancelled' THEN
+    RETURN jsonb_build_object('status','cancelled','duplicate',true,
+                              'collected_amount',_settlement.collected_amount);
+  END IF;
+  IF _settlement.status IN ('payout_pending','payout_failed','completed') THEN
+    RAISE EXCEPTION 'A payout-stage settlement cannot be aborted by this function';
+  END IF;
+
+  UPDATE public.split_bills
+  SET status='cancelled',settlement_status='cancelled',updated_at=now()
+  WHERE id=_bill_id;
+  UPDATE public.split_bill_settlements
+  SET status='cancelled',funded_at=NULL,updated_at=now()
+  WHERE id=_settlement.id;
+
+  RETURN jsonb_build_object('status','cancelled',
+                            'collected_amount_to_refund',_settlement.collected_amount,
+                            'abort_reference',_abort_reference);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) TO service_role;
