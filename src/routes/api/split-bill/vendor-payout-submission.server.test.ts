@@ -233,4 +233,14 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     expect(mockSubmit).not.toHaveBeenCalled();
   });
 
+
+  it("treats a malformed provider success payload as unknown", async () => {
+    const malformed = provider(vi.fn().mockResolvedValue({
+      outcome: "successful", providerReference: reference, currency: "NGN", amount: 1250,
+    } as never));
+    const response = await handleVendorPayoutSubmissionPost(request(), database, malformed);
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ attempt: { id: attemptId, status: "unknown" } });
+  });
+
 });
