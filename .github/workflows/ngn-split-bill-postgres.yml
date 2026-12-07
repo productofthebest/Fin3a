@@ -78,6 +78,8 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f "$migration"
             echo "::endgroup::"
           done
+      - name: Run database schema assertions
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/schema-contract.sql
       - name: Verify vendor Split Bill database contract
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
