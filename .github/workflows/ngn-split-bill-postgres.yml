@@ -419,6 +419,158 @@ jobs:
             exit 1
           fi
 
+      - name: Run concurrent failure release and explicit retry tests
+        run: |
+          # Race 12 verified failure notifications for one pending payment.
+          # Exactly one release must happen; every duplicate must be harmless.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.split_bills
+            (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+          VALUES
+            ('33000000-0000-4000-8000-000000000001',
+             '33000000-0000-4000-8000-000000000002',
+             'QA concurrent failure and retry',60,'NGN','open','ngn_vendor','awaiting_payment');
+          INSERT INTO public.split_bill_participants
+            (id,bill_id,user_id,amount,acceptance_status,accepted_at)
+          VALUES
+            ('33000000-0000-4000-8000-000000000003',
+             '33000000-0000-4000-8000-000000000001',
+             '33000000-0000-4000-8000-000000000004',
+             60,'accepted',now());
+          INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
+          VALUES ('33000000-0000-4000-8000-000000000001',60,'awaiting_payment');
+          INSERT INTO public.accounts(id,user_id,currency)
+          VALUES ('33000000-0000-4000-8000-000000000005',
+                  '33000000-0000-4000-8000-000000000004','NGN');
+          INSERT INTO public.account_ledger
+            (user_id,account_id,kind,status,amount,currency,provider,provider_ref)
+          VALUES ('33000000-0000-4000-8000-000000000004',
+                  '33000000-0000-4000-8000-000000000005',
+                  'deposit','completed',100,'NGN','qa','qa-concurrent-failure-funds-01');
+          SQL
+
+          payment_id=$(psql -X -v ON_ERROR_STOP=1 -Atqc "
+            BEGIN;
+            SELECT set_config('request.jwt.claim.sub','33000000-0000-4000-8000-000000000004',true);
+            SELECT public.authorize_ngn_vendor_split_payment(
+              '33000000-0000-4000-8000-000000000003',
+              'qa-concurrent-failure-payment-key-01'
+            )->>'payment_id';
+            COMMIT;
+          " | tail -n 1)
+          if [[ -z "$payment_id" ]]; then
+            echo "Could not create payment for concurrent failure release test"
+            exit 1
+          fi
+
+          set -euo pipefail
+          mkdir -p /tmp/ngn-split-failure-release-race
+          for i in $(seq 1 12); do
+            (
+              psql -X -v ON_ERROR_STOP=1 -Atqc "
+                BEGIN;
+                SELECT set_config('request.jwt.claim.role','service_role',true);
+                SELECT public.release_failed_ngn_vendor_split_reservation(
+                  '$payment_id','qa-concurrent-provider-failure-01'
+                );
+                COMMIT;
+              " > "/tmp/ngn-split-failure-release-race/$i.out" 2>&1
+            ) &
+          done
+          wait
+
+          for result in /tmp/ngn-split-failure-release-race/*.out; do
+            grep -Eq '"status": "(released|failed)"' "$result" || {
+              cat "$result"
+              echo "Concurrent failure release returned an unexpected result"
+              exit 1
+            }
+          done
+
+          release_counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE id='$payment_id' AND status='failed'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE payment_id='$payment_id' AND status='released'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE id=(SELECT ledger_id FROM public.split_bill_participant_payments
+                         WHERE id='$payment_id') AND status='failed'),
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE participant_id='33000000-0000-4000-8000-000000000003');
+          ")
+          if [[ "$release_counts" != "1|1|1|1" ]]; then
+            echo "Concurrent failure release invariant failed; expected 1|1|1|1, got: $release_counts"
+            exit 1
+          fi
+
+          retry_status=$(psql -X -Atqc "
+            SELECT settlement_status || '|' || status
+            FROM public.split_bills
+            WHERE id='33000000-0000-4000-8000-000000000001';
+          ")
+          if [[ "$retry_status" != "awaiting_payment|open" ]]; then
+            echo "Failed payment did not leave the bill retryable: $retry_status"
+            exit 1
+          fi
+
+          # Race explicit participant retries using the same idempotency key.
+          # One fresh attempt/hold must be created and all sessions must resolve
+          # to that same payment identifier.
+          mkdir -p /tmp/ngn-split-explicit-retry-race
+          for i in $(seq 1 12); do
+            (
+              psql -X -v ON_ERROR_STOP=1 -Atqc "
+                BEGIN;
+                SELECT set_config('request.jwt.claim.sub','33000000-0000-4000-8000-000000000004',true);
+                SELECT public.authorize_ngn_vendor_split_payment(
+                  '33000000-0000-4000-8000-000000000003',
+                  'qa-concurrent-retry-idempotency-key-01'
+                );
+                COMMIT;
+              " > "/tmp/ngn-split-explicit-retry-race/$i.out" 2>&1
+            ) &
+          done
+          wait
+
+          for result in /tmp/ngn-split-explicit-retry-race/*.out; do
+            grep -q '"status": "reserved"' "$result" || {
+              cat "$result"
+              echo "Concurrent explicit retry returned an unexpected result"
+              exit 1
+            }
+          done
+
+          retry_counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE participant_id='33000000-0000-4000-8000-000000000003'
+                 AND status='failed'),
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE participant_id='33000000-0000-4000-8000-000000000003'
+                 AND status='reserved'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE participant_id='33000000-0000-4000-8000-000000000003'
+                 AND status='released'),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE participant_id='33000000-0000-4000-8000-000000000003'
+                 AND status='reserved'),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE account_id='33000000-0000-4000-8000-000000000005'
+                 AND provider='fin3a_split_bill_hold' AND status='pending');
+          ")
+          if [[ "$retry_counts" != "1|1|1|1|1" ]]; then
+            echo "Concurrent retry invariant failed; expected 1|1|1|1|1, got: $retry_counts"
+            exit 1
+          fi
+
+          retry_ids=$(grep -h -o '"payment_id": "[^"]*"' /tmp/ngn-split-explicit-retry-race/*.out | sort -u | wc -l)
+          if [[ "$retry_ids" -ne 1 ]]; then
+            cat /tmp/ngn-split-explicit-retry-race/*.out
+            echo "Concurrent retries did not resolve to exactly one payment ID"
+            exit 1
+          fi
+
       - name: Verify vendor Split Bill database contract
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
