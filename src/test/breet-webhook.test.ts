@@ -33,10 +33,13 @@ describe("Breet webhook envelope", () => {
     expect(isAllowedBreetSourceIp(null)).toBe(false);
   });
 
-  it("classifies trade and withdrawal events without treating address creation as a trade", () => {
+  it("classifies only documented transaction events", () => {
     expect(breetEventKind("trade.completed")).toBe("trade");
+    expect(breetEventKind("trade.flagged")).toBe("trade");
     expect(breetEventKind("withdrawal.processing")).toBe("withdrawal");
     expect(breetEventKind("trade.address.created")).toBe(null);
+    expect(breetEventKind("trade.future_event")).toBe(null);
+    expect(breetEventKind("withdrawal.future_event")).toBe(null);
     expect(breetEventKind("other.event")).toBe(null);
   });
 
