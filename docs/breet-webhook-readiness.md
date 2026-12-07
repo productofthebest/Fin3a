@@ -15,7 +15,8 @@
 - Events are size-limited, validated, stored append-only and deduplicated by `eventId`.
 - Per-transaction event state uses `eventTime` monotonic ordering; equal/older events are retained as stale evidence and terminal states never regress.
 - Unknown event types are durably stored as untracked evidence and acknowledged with 2xx.
-- No webhook event creates a ledger row, changes an account balance, creates a quote, or credits a deposit.
+- For a newly applied `trade.completed` event, the server also calls Breet's documented `GET /v1/trades/transactions/{id}` endpoint and stores the independently returned status, `walletCredited`, `passAMLCheck`, currency, amounts, address and asset as append-only verification evidence. Provider lookup failure is recorded as unavailable when possible.
+- This provider lookup does not yet prove a match to a Fin3a deposit intent. No webhook event creates a ledger row, changes an account balance, creates a quote, or credits a deposit.
 
 ## Required server secrets / configuration
 
@@ -34,7 +35,7 @@ Do not paste secret values into source control or chat. Do not enable the Breet 
 ## Still disabled / required before crediting
 
 1. Implement a documented Breet quote flow and create the intent only after its rate, payout, fees and expiry are confirmed and snapshotted.
-2. Match a completed trade to exactly one open intent by user-owned permanent address, provider asset/network and transaction identity.
+2. Match a completed trade to exactly one open intent by user-owned permanent address, provider asset/network and transaction identity. Require the independently fetched Breet record to match the webhook and intent.
 3. Fetch `GET /v1/trades/transactions/{id}` from Breet server-side and require `status=completed`, `walletCredited=true`, `passAMLCheck=true`, and exact matching asset, address, currency and credited amount.
 4. Add a separately reviewed, service-role-only, atomic credit RPC that posts the immutable ledger entry once. It must not be called by this webhook implementation.
 5. Add reconciliation and isolated database tests for duplicate deliveries, concurrent delivery, out-of-order events, terminal state, mismatch, AML failure and provider verification failure.
