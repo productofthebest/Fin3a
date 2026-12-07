@@ -9,7 +9,7 @@ describe("NGN vendor bank account encryption", () => {
   it("round-trips a 10-digit account number using authenticated encryption", () => {
     const encrypted = encryptVendorBankAccount("0123456789", beneficiaryId, { keyVersion: "v1", key });
     expect(encrypted.keyVersion).toBe("v1");
-    expect(encrypted.ciphertext).not.toContain(Buffer.from("0123456789"));
+    expect(encrypted.ciphertext.includes(Buffer.from("0123456789"))).toBe(false);
     expect(decryptVendorBankAccount(encrypted.ciphertext, beneficiaryId, "v1", key)).toBe("0123456789");
   });
 
@@ -22,7 +22,7 @@ describe("NGN vendor bank account encryption", () => {
   it("rejects ciphertext tampering and a different beneficiary ID", () => {
     const encrypted = encryptVendorBankAccount("0123456789", beneficiaryId, { keyVersion: "v1", key });
     const tampered = Buffer.from(encrypted.ciphertext);
-    tampered[tampered.length - 1] ^= 1;
+    tampered[tampered.length - 1] = (tampered.at(-1) ?? 0) ^ 1;
     expect(() => decryptVendorBankAccount(tampered, beneficiaryId, "v1", key)).toThrow();
     expect(() => decryptVendorBankAccount(encrypted.ciphertext, "20000000-0000-4000-8000-000000000002", "v1", key)).toThrow();
   });
