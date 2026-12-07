@@ -251,6 +251,46 @@ BEGIN
     EXCEPTION WHEN raise_exception THEN
       IF SQLERRM='Mismatched amount unexpectedly succeeded' THEN RAISE; END IF;
     END;
+    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'failed',NULL,NULL,NULL,NULL,'PROVIDER_REJECTED');
+    BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59000000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Failed attempt unexpectedly finalized settlement';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Failed attempt unexpectedly finalized settlement' THEN RAISE; END IF;
+    END;
+
+    -- A fresh attempt is permitted only after the prior attempt is definitively failed.
+    v_result := public.create_ngn_vendor_payout_attempt(
+      v_id,'F3SV-59000000000040008000000000000014',
+      'qa-payout-attempt-idempotency-03'
+    );
+    IF v_result->>'status'<>'created' THEN
+      RAISE EXCEPTION 'A new attempt after definitive failure was not created: %',v_result;
+    END IF;
+    v_attempt_id := (v_result->>'attempt_id')::uuid;
+    PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
+
+    BEGIN
+      PERFORM public.transition_ngn_vendor_payout_attempt(
+        v_attempt_id,'successful','F3SV-WRONG-PROVIDER-REFERENCE',
+        'NGN',100,'qa-transfer-wrong-reference'
+      );
+      RAISE EXCEPTION 'Incorrect provider reference unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Incorrect provider reference unexpectedly succeeded' THEN RAISE; END IF;
+    END;
+    BEGIN
+      PERFORM public.transition_ngn_vendor_payout_attempt(
+        v_attempt_id,'successful','F3SV-59000000000040008000000000000014',
+        'USD',100,'qa-transfer-wrong-currency'
+      );
+      RAISE EXCEPTION 'Incorrect payout currency unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Incorrect payout currency unexpectedly succeeded' THEN RAISE; END IF;
+    END;
+
     PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'unknown',NULL,NULL,NULL,NULL,'TIMEOUT');
     BEGIN
       PERFORM public.finalize_ngn_vendor_split_settlement(
