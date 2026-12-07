@@ -161,7 +161,7 @@ BEGIN
   END;
 
   -- Incomplete collection is rejected even if an upstream status is forged.
-  UPDATE public.split_bill_participant_payments SET status='failed'
+  UPDATE public.split_bill_participant_payments SET status='failed',collected_at=NULL
   WHERE id='59000000-0000-4000-8000-000000000009';
   BEGIN
     PERFORM public.prepare_ngn_vendor_split_payout(
