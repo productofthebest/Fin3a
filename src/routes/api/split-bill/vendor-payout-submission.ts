@@ -1,0 +1,217 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { randomUUID } from "node:crypto";
+import { jsonError, verifyBearer } from "@/lib/api-auth.server";
+
+export type VendorPayoutSubmissionDatabase = Pick<
+  typeof import("@/integrations/supabase/client.server").supabaseAdmin,
+  "from" | "rpc"
+>;
+
+export type VendorSettlementProviderResult =
+  | { outcome: "successful"; providerReference: string; currency: string; amount: number; transferId: string }
+  | { outcome: "pending" }
+  | { outcome: "rejected"; errorCode: string }
+  | { outcome: "unknown"; errorCode: string };
+
+export interface VendorSettlementProvider {
+  readonly enabled: boolean;
+  submit(input: {
+    providerReference: string;
+    amount: number;
+    currency: "NGN";
+    beneficiaryId: string;
+  }): Promise<VendorSettlementProviderResult>;
+}
+
+export const disabledVendorSettlementProvider: VendorSettlementProvider = {
+  enabled: false,
+  async submit() {
+    return { outcome: "unknown", errorCode: "PROVIDER_DISABLED" };
+  },
+};
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{16,200}$/;
+
+type AttemptResult = {
+  status?: string;
+  attempt_id?: string;
+  attempt_status?: string;
+  provider_reference?: string;
+};
+
+async function transition(
+  database: VendorPayoutSubmissionDatabase,
+  attemptId: string,
+  status: string,
+  evidence: Record<string, unknown> = {},
+) {
+  return database.rpc("transition_ngn_vendor_payout_attempt", {
+    _attempt_id: attemptId,
+    _next_status: status,
+    _provider_reference: evidence["providerReference"] ?? null,
+    _currency: evidence["currency"] ?? null,
+    _amount: evidence["amount"] ?? null,
+    _provider_transfer_id: evidence["transferId"] ?? null,
+    _error_code: evidence["errorCode"] ?? null,
+    _reconciliation: evidence["reconciliation"] === true,
+  });
+}
+
+export async function handleVendorPayoutSubmissionPost(
+  request: Request,
+  database: VendorPayoutSubmissionDatabase,
+  provider: VendorSettlementProvider,
+): Promise<Response> {
+  const auth = await verifyBearer(request);
+  if ("error" in auth) return auth.error;
+
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonError(400, "Invalid vendor payout submission request.");
+  }
+  const input = body as Record<string, unknown>;
+  const preparationId = typeof input["preparationId"] === "string" ? input["preparationId"].trim() : "";
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
+  if (!UUID_PATTERN.test(preparationId) || !IDEMPOTENCY_PATTERN.test(idempotencyKey)) {
+    return jsonError(400, "A valid preparation ID and Idempotency-Key are required.");
+  }
+
+  try {
+    const prepQuery = database.from("split_bill_vendor_payout_preparations");
+    const { data: preparation, error: prepError } = await prepQuery
+      .select("id,bill_id,settlement_id,beneficiary_id,payout_reference,amount,currency,prepared_by")
+      .eq("id", preparationId).maybeSingle();
+    if (prepError) return jsonError(503, "Vendor payout preparation is temporarily unavailable.");
+    if (!preparation) return jsonError(404, "Vendor payout preparation not found.");
+
+    const billQuery = database.from("split_bills");
+    const { data: bill, error: billError } = await billQuery
+      .select("id,creator_id,settlement_mode,currency,status,settlement_status")
+      .eq("id", preparation.bill_id).maybeSingle();
+    if (billError || !bill) return jsonError(404, "Vendor Split Bill not found.");
+    if (bill.creator_id !== auth.userId || preparation.prepared_by !== auth.userId) {
+      return jsonError(403, "Only the bill creator can submit this vendor payout.");
+    }
+    if (bill.settlement_mode !== "ngn_vendor" || bill.currency !== "NGN"
+      || bill.status !== "open" || bill.settlement_status !== "funded"
+      || preparation.currency !== "NGN") {
+      return jsonError(409, "This vendor payout is not eligible for submission.");
+    }
+
+    const settlementQuery = database.from("split_bill_settlements");
+    const { data: settlement, error: settlementError } = await settlementQuery
+      .select("id,bill_id,status,currency,expected_amount,vendor_beneficiary_id")
+      .eq("id", preparation.settlement_id).maybeSingle();
+    if (settlementError || !settlement || settlement.bill_id !== bill.id
+      || settlement.status !== "funded" || settlement.currency !== "NGN"
+      || settlement.expected_amount !== preparation.amount
+      || settlement.vendor_beneficiary_id !== preparation.beneficiary_id) {
+      return jsonError(409, "The prepared settlement relationship could not be verified.");
+    }
+
+    const beneficiaryQuery = database.from("split_bill_vendor_beneficiaries");
+    const { data: beneficiary, error: beneficiaryError } = await beneficiaryQuery
+      .select("id,bill_id,created_by,verification_status,verified_at")
+      .eq("id", preparation.beneficiary_id).maybeSingle();
+    if (beneficiaryError || !beneficiary || beneficiary.id !== settlement.vendor_beneficiary_id
+      || beneficiary.bill_id !== bill.id || beneficiary.created_by !== bill.creator_id
+      || beneficiary.verification_status !== "verified" || !beneficiary.verified_at) {
+      return jsonError(409, "The prepared vendor beneficiary is no longer verified.");
+    }
+
+    // Production is deliberately fail-closed until a separately reviewed provider integration is approved.
+    if (!provider.enabled) return jsonError(503, "Vendor payout submission is disabled.");
+
+    const providerReference = `F3SV-${randomUUID()}`;
+    const { data: attemptData, error: attemptError } = await database.rpc(
+      "create_ngn_vendor_payout_attempt",
+      {
+        _preparation_id: preparation.id,
+        _provider_reference: providerReference,
+        _idempotency_key: idempotencyKey,
+      },
+    );
+    if (attemptError || !attemptData || typeof attemptData !== "object" || Array.isArray(attemptData)) {
+      return jsonError(409, "A vendor payout attempt could not be secured.");
+    }
+    const attempt = attemptData as AttemptResult;
+    if (typeof attempt.attempt_id !== "string" || typeof attempt.provider_reference !== "string") {
+      return jsonError(503, "The vendor payout attempt could not be confirmed.");
+    }
+    if (attempt.status === "attempt_exists" || attempt.attempt_status !== "queued") {
+      return Response.json({
+        attempt: { id: attempt.attempt_id, status: attempt.attempt_status, duplicate: true },
+      }, { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+
+    // The database row lock and queued -> submitting transition elect exactly one caller.
+    const claimed = await transition(database, attempt.attempt_id, "submitting");
+    if (claimed.error) {
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "in_progress", duplicate: true } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+
+    let result: VendorSettlementProviderResult;
+    try {
+      result = await provider.submit({
+        providerReference: attempt.provider_reference,
+        amount: Number(preparation.amount),
+        currency: "NGN",
+        beneficiaryId: preparation.beneficiary_id,
+      });
+    } catch {
+      await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_OUTCOME_UNKNOWN" });
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (result.outcome === "rejected") {
+      const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_REJECTED";
+      await transition(database, attempt.attempt_id, "failed", { errorCode });
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "failed", errorCode } },
+        { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.outcome === "unknown") {
+      const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_OUTCOME_UNKNOWN";
+      await transition(database, attempt.attempt_id, "unknown", { errorCode });
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    if (result.outcome === "pending") {
+      await transition(database, attempt.attempt_id, "pending");
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "pending" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (result.providerReference !== attempt.provider_reference || result.currency !== "NGN"
+      || result.amount !== Number(preparation.amount) || !result.transferId.trim()) {
+      await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_EVIDENCE_MISMATCH" });
+      return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
+        { status: 202, headers: { "Cache-Control": "no-store" } });
+    }
+    const { error: successError } = await transition(database, attempt.attempt_id, "successful", {
+      providerReference: result.providerReference,
+      currency: result.currency,
+      amount: result.amount,
+      transferId: result.transferId,
+    });
+    if (successError) return jsonError(503, "Verified vendor payout result could not be recorded.");
+    return Response.json({ attempt: { id: attempt.attempt_id, status: "successful" } },
+      { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    // Do not log or return beneficiary data, credentials, or raw provider responses.
+    return jsonError(503, "Vendor payout submission is temporarily unavailable.");
+  }
+}
+
+export const Route = createFileRoute("/api/split-bill/vendor-payout-submission")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        return handleVendorPayoutSubmissionPost(request, supabaseAdmin, disabledVendorSettlementProvider);
+      },
+    },
+  },
+});

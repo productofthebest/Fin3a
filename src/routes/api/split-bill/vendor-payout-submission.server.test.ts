@@ -1,0 +1,148 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  verifyBearer: vi.fn(),
+  from: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock("@/lib/api-auth.server", () => ({
+  verifyBearer: mocks.verifyBearer,
+  jsonError: (status: number, error: string) => Response.json({ error }, { status }),
+}));
+
+import {
+  handleVendorPayoutSubmissionPost,
+  type VendorPayoutSubmissionDatabase,
+  type VendorSettlementProvider,
+} from "./vendor-payout-submission";
+
+const preparationId = "61000000-0000-4000-8000-000000000001";
+const billId = "61000000-0000-4000-8000-000000000002";
+const settlementId = "61000000-0000-4000-8000-000000000003";
+const beneficiaryId = "61000000-0000-4000-8000-000000000004";
+const attemptId = "61000000-0000-4000-8000-000000000005";
+const reference = "F3SV-61000000000040008000000000000006";
+
+const rows: Record<string, unknown> = {
+  split_bill_vendor_payout_preparations: {
+    id: preparationId, bill_id: billId, settlement_id: settlementId,
+    beneficiary_id: beneficiaryId, payout_reference: "F3SV-61000000000040008000000000000007",
+    amount: 1250, currency: "NGN", prepared_by: "creator-1",
+  },
+  split_bills: {
+    id: billId, creator_id: "creator-1", settlement_mode: "ngn_vendor",
+    currency: "NGN", status: "open", settlement_status: "funded",
+  },
+  split_bill_settlements: {
+    id: settlementId, bill_id: billId, status: "funded", currency: "NGN",
+    expected_amount: 1250, vendor_beneficiary_id: beneficiaryId,
+  },
+  split_bill_vendor_beneficiaries: {
+    id: beneficiaryId, bill_id: billId, created_by: "creator-1",
+    verification_status: "verified", verified_at: "2026-12-07T00:00:00Z",
+  },
+};
+
+function query(data: unknown) {
+  const q = {
+    select: vi.fn(() => q),
+    eq: vi.fn(() => q),
+    maybeSingle: vi.fn(async () => ({ data, error: null })),
+  };
+  return q;
+}
+const database = {
+  from: mocks.from,
+  rpc: mocks.rpc,
+} as unknown as VendorPayoutSubmissionDatabase;
+
+function request() {
+  return new Request("http://localhost/api/split-bill/vendor-payout-submission", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer test.jwt.token",
+      "content-type": "application/json",
+      "idempotency-key": "qa-vendor-payout-submit-0001",
+    },
+    body: JSON.stringify({ preparationId }),
+  });
+}
+const provider = (submit: VendorSettlementProvider["submit"]): VendorSettlementProvider => ({
+  enabled: true,
+  submit,
+});
+
+describe("POST /api/split-bill/vendor-payout-submission", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.verifyBearer.mockResolvedValue({ userId: "creator-1", supabase: {} });
+    mocks.from.mockImplementation((table: string) => query(rows[table]));
+    mocks.rpc.mockImplementation(async (name: string) => name === "create_ngn_vendor_payout_attempt"
+      ? { data: { status: "created", attempt_id: attemptId, attempt_status: "queued", provider_reference: reference }, error: null }
+      : { data: { status: "ok" }, error: null });
+  });
+
+  it("rejects unauthenticated callers before database access", async () => {
+    mocks.verifyBearer.mockResolvedValue({ error: Response.json({ error: "unauthorized" }, { status: 401 }) });
+    const response = await handleVendorPayoutSubmissionPost(request(), database, provider(vi.fn()));
+    expect(response.status).toBe(401);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-creators and missing preparations", async () => {
+    mocks.from.mockImplementation((table: string) =>
+      query(table === "split_bill_vendor_payout_preparations" ? null : rows[table]));
+    const missing = await handleVendorPayoutSubmissionPost(request(), database, provider(vi.fn()));
+    expect(missing.status).toBe(404);
+
+    mocks.from.mockImplementation((table: string) =>
+      query(table === "split_bills" ? { ...(rows["split_bills"] as object), creator_id: "other-user" } : rows[table]));
+    const forbidden = await handleVendorPayoutSubmissionPost(request(), database, provider(vi.fn()));
+    expect(forbidden.status).toBe(403);
+  });
+
+  it("never invokes a disabled production provider or creates an attempt", async () => {
+    const disabled: VendorSettlementProvider = { enabled: false, submit: vi.fn() };
+    const response = await handleVendorPayoutSubmissionPost(request(), database, disabled);
+    expect(response.status).toBe(503);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(disabled.submit).not.toHaveBeenCalled();
+  });
+
+  it("records a verified mock success without exposing beneficiary details", async () => {
+    const mockSubmit = vi.fn().mockResolvedValue({
+      outcome: "successful", providerReference: reference, currency: "NGN",
+      amount: 1250, transferId: "mock-transfer-001",
+    });
+    const response = await handleVendorPayoutSubmissionPost(request(), database, provider(mockSubmit));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ attempt: { id: attemptId, status: "successful" } });
+    expect(mockSubmit).toHaveBeenCalledWith({
+      providerReference: reference, amount: 1250, currency: "NGN", beneficiaryId,
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    const serialized = JSON.stringify(await response.clone().json());
+    expect(serialized).not.toContain(beneficiaryId);
+    expect(serialized).not.toMatch(/[0-9]{10}/);
+  });
+
+  it("records timeout and mismatched provider evidence as unknown, never successful", async () => {
+    const timedOut = provider(vi.fn().mockRejectedValue(new Error("socket timeout")));
+    const timeoutResponse = await handleVendorPayoutSubmissionPost(request(), database, timedOut);
+    expect(timeoutResponse.status).toBe(202);
+    expect(await timeoutResponse.json()).toEqual({ attempt: { id: attemptId, status: "unknown" } });
+
+    mocks.rpc.mockClear();
+    mocks.rpc.mockImplementation(async (name: string) => name === "create_ngn_vendor_payout_attempt"
+      ? { data: { status: "created", attempt_id: attemptId, attempt_status: "queued", provider_reference: reference }, error: null }
+      : { data: { status: "ok" }, error: null });
+    const mismatched = provider(vi.fn().mockResolvedValue({
+      outcome: "successful", providerReference: "F3SV-wrong-reference",
+      currency: "USD", amount: 1251, transferId: "mock-transfer-002",
+    }));
+    const mismatchResponse = await handleVendorPayoutSubmissionPost(request(), database, mismatched);
+    expect(mismatchResponse.status).toBe(202);
+    expect(await mismatchResponse.json()).toEqual({ attempt: { id: attemptId, status: "unknown" } });
+  });
+});

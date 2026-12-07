@@ -11,6 +11,8 @@ on:
       - "src/routes/api/split-bill/vendor-beneficiary.server.test.ts"
       - "src/routes/api/split-bill/vendor-payout-preparation.ts"
       - "src/routes/api/split-bill/vendor-payout-preparation.server.test.ts"
+      - "src/routes/api/split-bill/vendor-payout-submission.ts"
+      - "src/routes/api/split-bill/vendor-payout-submission.server.test.ts"
       - "tests/database/ngn-split-bill/payout-preparation-contract.sql"
       - ".github/workflows/ngn-split-bill-postgres.yml"
   workflow_dispatch:
@@ -105,15 +107,15 @@ jobs:
             echo "::endgroup::"
           done
       - name: Run encryption and vendor Split Bill API tests
-        run: bunx vitest run src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts
+        run: bunx vitest run src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts src/routes/api/split-bill/vendor-payout-submission.server.test.ts
 
       - name: Lint encryption and vendor Split Bill API files
         run: >-
-          bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts --rule 'prettier/prettier: off'
+          bunx eslint src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts src/routes/api/split-bill/vendor-payout-submission.ts src/routes/api/split-bill/vendor-payout-submission.server.test.ts --rule 'prettier/prettier: off'
 
       - name: Format and verify encryption and beneficiary API files
         run: |
-          bunx prettier --write src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts
+          bunx prettier --write src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts src/routes/api/split-bill/vendor-payout-submission.ts src/routes/api/split-bill/vendor-payout-submission.server.test.ts
           bunx prettier --check src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts
           git diff -- src/lib/ngn-vendor-bank-encryption.server.ts src/lib/ngn-vendor-bank-encryption.server.test.ts src/routes/api/split-bill/vendor-beneficiary.ts src/routes/api/split-bill/vendor-beneficiary.server.test.ts src/routes/api/split-bill/vendor-payout-preparation.ts src/routes/api/split-bill/vendor-payout-preparation.server.test.ts
 
