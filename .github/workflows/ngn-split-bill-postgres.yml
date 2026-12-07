@@ -97,6 +97,9 @@ jobs:
       - name: Run vendor Split Bill security and authorisation contract tests
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/security-contract.sql
 
+      - name: Run vendor beneficiary atomicity and payment-gate tests
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/beneficiary-contract.sql
+
       - name: Run vendor Split Bill lifecycle behaviour tests
         run: psql -v ON_ERROR_STOP=1 -f tests/database/ngn-split-bill/lifecycle-contract.sql
 
