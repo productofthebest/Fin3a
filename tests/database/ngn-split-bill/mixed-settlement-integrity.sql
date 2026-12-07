@@ -11,6 +11,7 @@ DECLARE
   pb uuid;
   acct_a uuid;
   acct_b uuid;
+  beneficiary uuid;
   pay_a uuid;
   pay_b uuid;
   r jsonb;
@@ -31,6 +32,10 @@ BEGIN
   VALUES (bill,user_b,50,'accepted',now()) RETURNING id INTO pb;
   INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
   VALUES (bill,100,'awaiting_payment');
+  INSERT INTO public.split_bill_vendor_beneficiaries(bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+  VALUES (bill,creator,'044','Access Bank','QA Vendor','1234','verified',now()) RETURNING id INTO beneficiary;
+  INSERT INTO public.split_bill_vendor_bank_secrets(beneficiary_id,account_number_ciphertext,encryption_key_version)
+  VALUES (beneficiary,decode(repeat('00',38),'hex'),'v1');
   INSERT INTO public.accounts(user_id,currency) VALUES(user_a,'NGN') RETURNING id INTO acct_a;
   INSERT INTO public.accounts(user_id,currency) VALUES(user_b,'NGN') RETURNING id INTO acct_b;
   INSERT INTO public.account_ledger(user_id,account_id,kind,status,amount,currency,provider,provider_ref)
