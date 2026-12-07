@@ -1,5 +1,6 @@
 -- Breet-backed crypto asset catalog and real, provider-issued deposit addresses.
--- Legacy placeholder catalog rows are disabled until they are mapped to live Breet assets.
+-- Existing catalogue visibility is preserved; only Breet-synced assets become eligible
+-- for crypto deposit address generation (provider_is_active defaults to false).
 
 ALTER TABLE public.crypto_assets
   ADD COLUMN IF NOT EXISTS provider_asset_id text,
@@ -14,9 +15,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS crypto_assets_provider_identifier_uidx
   ON public.crypto_assets (provider_identifier)
   WHERE provider_identifier IS NOT NULL;
 
-UPDATE public.crypto_assets
-SET active = false
-WHERE provider_identifier IS NULL;
+-- Do not deactivate legacy catalogue rows here. The customer crypto UI filters on
+-- both active and provider_is_active, so unmapped assets remain unavailable for deposits
+-- without destructively changing their existing admin visibility setting.
 
 -- Never render legacy/unverified address strings as provider-issued deposit addresses.
 UPDATE public.crypto_addresses
