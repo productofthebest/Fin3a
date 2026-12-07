@@ -144,39 +144,45 @@ export async function handleVendorPayoutSubmissionPost(
         beneficiaryId: preparation.beneficiary_id,
       });
     } catch {
-      await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_OUTCOME_UNKNOWN" });
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_OUTCOME_UNKNOWN" });
+      if (transitionError) return jsonError(503, "Provider outcome is unknown and could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
 
     if (!result || typeof result !== "object"
       || !["successful", "pending", "rejected", "unknown"].includes(result.outcome)) {
-      await transition(database, attempt.attempt_id, "unknown", { errorCode: "MALFORMED_PROVIDER_RESULT" });
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "unknown", { errorCode: "MALFORMED_PROVIDER_RESULT" });
+      if (transitionError) return jsonError(503, "Malformed provider outcome could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
 
     if (result.outcome === "rejected") {
       const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_REJECTED";
-      await transition(database, attempt.attempt_id, "failed", { errorCode });
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "failed", { errorCode });
+      if (transitionError) return jsonError(503, "Provider rejection could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "failed", errorCode } },
         { status: 409, headers: { "Cache-Control": "no-store" } });
     }
     if (result.outcome === "unknown") {
       const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "PROVIDER_OUTCOME_UNKNOWN";
-      await transition(database, attempt.attempt_id, "unknown", { errorCode });
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "unknown", { errorCode });
+      if (transitionError) return jsonError(503, "Unknown provider outcome could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     if (result.outcome === "pending") {
-      await transition(database, attempt.attempt_id, "pending");
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "pending");
+      if (transitionError) return jsonError(503, "Pending provider outcome could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "pending" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
 
     if (result.providerReference !== attempt.provider_reference || result.currency !== "NGN"
       || result.amount !== Number(preparation.amount) || typeof result.transferId !== "string" || !result.transferId.trim()) {
-      await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_EVIDENCE_MISMATCH" });
+      const { error: transitionError } = await transition(database, attempt.attempt_id, "unknown", { errorCode: "PROVIDER_EVIDENCE_MISMATCH" });
+      if (transitionError) return jsonError(503, "Mismatched provider evidence could not be recorded; reconciliation is required.");
       return Response.json({ attempt: { id: attempt.attempt_id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
@@ -248,13 +254,15 @@ export async function handleVendorPayoutReconciliationPost(
       // Always query the original provider reference; reconciliation never submits a transfer.
       result = await provider.reconcile({ providerReference: attempt.provider_reference });
     } catch {
-      await transition(database, attempt.id, "unknown", { errorCode: "RECONCILIATION_OUTCOME_UNKNOWN", reconciliation: true });
+      const { error: transitionError } = await transition(database, attempt.id, "unknown", { errorCode: "RECONCILIATION_OUTCOME_UNKNOWN", reconciliation: true });
+      if (transitionError) return jsonError(503, "Reconciliation outcome could not be recorded.");
       return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     if (result.outcome === "unknown") {
       const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "RECONCILIATION_OUTCOME_UNKNOWN";
-      await transition(database, attempt.id, "unknown", { errorCode, reconciliation: true });
+      const { error: transitionError } = await transition(database, attempt.id, "unknown", { errorCode, reconciliation: true });
+      if (transitionError) return jsonError(503, "Reconciliation outcome could not be recorded.");
       return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
@@ -273,7 +281,11 @@ export async function handleVendorPayoutReconciliationPost(
     }
     if (result.providerReference !== attempt.provider_reference || result.currency !== preparation.currency
       || result.currency !== "NGN" || result.amount !== Number(preparation.amount)
-      || !result.transferId.trim()) {
+      || typeof result.transferId !== "string" || !result.transferId.trim()) {
+      const { error: transitionError } = await transition(database, attempt.id, "unknown", {
+        errorCode: "RECONCILIATION_EVIDENCE_MISMATCH", reconciliation: true,
+      });
+      if (transitionError) return jsonError(503, "Mismatched reconciliation evidence could not be recorded.");
       return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
