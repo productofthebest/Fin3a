@@ -17,7 +17,7 @@ CREATE OR REPLACE FUNCTION public.guard_ngn_vendor_settlement_completion()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public
 AS $guard$
 DECLARE
   _is_completing boolean;
@@ -69,7 +69,7 @@ CREATE OR REPLACE FUNCTION public.finalize_ngn_vendor_split_settlement(
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public
 AS $$
 DECLARE
   _settlement public.split_bill_settlements;
