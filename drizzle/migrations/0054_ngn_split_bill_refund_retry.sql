@@ -427,3 +427,81 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) TO service_role;
+
+
+-- Replace abort with an atomic release of every still-pending reservation.
+CREATE OR REPLACE FUNCTION public.abort_ngn_vendor_split_settlement(
+  _bill_id uuid,
+  _abort_reference text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  _bill public.split_bills;
+  _settlement public.split_bill_settlements;
+  _released integer;
+BEGIN
+  IF _abort_reference IS NULL OR length(btrim(_abort_reference)) < 8
+     OR length(_abort_reference) > 200 THEN
+    RAISE EXCEPTION 'A valid abort reference is required';
+  END IF;
+
+  SELECT * INTO _bill FROM public.split_bills WHERE id=_bill_id FOR UPDATE;
+  IF NOT FOUND OR _bill.settlement_mode <> 'ngn_vendor' THEN
+    RETURN jsonb_build_object('status','unknown_vendor_bill');
+  END IF;
+  SELECT * INTO _settlement
+  FROM public.split_bill_settlements WHERE bill_id=_bill_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Settlement not found'; END IF;
+  IF _settlement.status='cancelled' THEN
+    RETURN jsonb_build_object('status','cancelled','duplicate',true,
+                              'collected_amount',_settlement.collected_amount);
+  END IF;
+  IF _settlement.status IN ('payout_pending','payout_failed','completed') THEN
+    RAISE EXCEPTION 'A payout-stage settlement cannot be aborted by this function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.split_bill_settlement_holds h
+    JOIN public.account_ledger l ON l.id=h.wallet_ledger_id
+    WHERE h.settlement_id=_settlement.id AND h.status='reserved'
+      AND l.status <> 'pending'
+  ) THEN
+    RAISE EXCEPTION 'A reservation is not pending; reconcile it before aborting';
+  END IF;
+
+  UPDATE public.account_ledger l
+  SET status='failed',updated_at=now()
+  FROM public.split_bill_settlement_holds h
+  WHERE h.settlement_id=_settlement.id AND h.status='reserved'
+    AND l.id=h.wallet_ledger_id AND l.status='pending';
+
+  UPDATE public.split_bill_settlement_holds
+  SET status='released',released_at=now(),updated_at=now()
+  WHERE settlement_id=_settlement.id AND status='reserved';
+  GET DIAGNOSTICS _released = ROW_COUNT;
+
+  UPDATE public.split_bill_participant_payments p
+  SET status='failed',updated_at=now()
+  FROM public.split_bill_settlement_holds h
+  WHERE h.settlement_id=_settlement.id AND h.payment_id=p.id
+    AND h.status='released' AND p.status='reserved';
+
+  UPDATE public.split_bills
+  SET status='cancelled',settlement_status='cancelled',updated_at=now()
+  WHERE id=_bill_id;
+  UPDATE public.split_bill_settlements
+  SET status='cancelled',funded_at=NULL,abort_reference=_abort_reference,updated_at=now()
+  WHERE id=_settlement.id;
+
+  RETURN jsonb_build_object('status','cancelled',
+                            'released_reservations',_released,
+                            'collected_amount_to_refund',_settlement.collected_amount,
+                            'abort_reference',_abort_reference);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.abort_ngn_vendor_split_settlement(uuid,text) TO service_role;
