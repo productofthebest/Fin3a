@@ -81,8 +81,6 @@ BEGIN
     RETURN jsonb_build_object('status','attempt_exists','attempt_id',_existing.id,
       'attempt_status',_existing.status,'provider_reference',_existing.provider_reference);
   END IF;
-    RAISE EXCEPTION 'Previous payout attempt is unresolved';
-  END IF;
   IF _provider_reference=_preparation.payout_reference
      AND EXISTS (SELECT 1 FROM public.split_bill_vendor_payout_attempts
                  WHERE provider_reference=_provider_reference) THEN
