@@ -19,6 +19,22 @@ jobs:
   test-and-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: fin3a_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fin3a_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fin3a_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -28,8 +44,31 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Run Breet database regression tests on disposable PostgreSQL
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/tests/fixtures/0059_breet_test_schema.sql
+          for migration in \
+            drizzle/migrations/0051_breet_crypto_assets_admin.sql \
+            drizzle/migrations/0052_breet_asset_metadata.sql \
+            drizzle/migrations/0053_breet_asset_sync_metadata.sql \
+            drizzle/migrations/0054_breet_address_immutability.sql \
+            drizzle/migrations/0055_breet_webhook_and_deposit_intents.sql \
+            drizzle/migrations/0056_breet_webhook_concurrency_and_quote_guards.sql \
+            drizzle/migrations/0057_breet_transaction_verification_evidence.sql \
+            drizzle/migrations/0058_breet_deposit_intent_immutability.sql \
+            drizzle/migrations/0059_breet_catalogue_and_webhook_allowlist_hardening.sql \
+            drizzle/migrations/0060_breet_verified_address_reconciliation.sql
+          do
+            echo "Applying $migration"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/tests/0059_breet_safety_regression.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/tests/0060_breet_address_reconciliation.sql
+          bash drizzle/tests/0059_breet_concurrency_regression.sh
       - name: Run test suite
         run: bun run test
       - name: Lint integration files

@@ -358,6 +358,76 @@
       "when": 1794119172466,
       "tag": "0050_international_withdrawal_isolated_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796640000000,
+      "tag": "0051_breet_crypto_assets_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796640060000,
+      "tag": "0052_breet_asset_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796640120000,
+      "tag": "0053_breet_asset_sync_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796640180000,
+      "tag": "0054_breet_address_immutability",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796640240000,
+      "tag": "0055_breet_webhook_and_deposit_intents",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796640300000,
+      "tag": "0056_breet_webhook_concurrency_and_quote_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796640360000,
+      "tag": "0057_breet_transaction_verification_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796640420000,
+      "tag": "0058_breet_deposit_intent_immutability",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796640480000,
+      "tag": "0059_breet_catalogue_and_webhook_allowlist_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796640540000,
+      "tag": "0060_breet_verified_address_reconciliation",
+      "breakpoints": true
     }
   ]
 }

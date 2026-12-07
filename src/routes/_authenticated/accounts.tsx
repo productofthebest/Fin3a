@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
 import { getAccountsOverview } from "@/lib/accounts.functions";
+import { generateCryptoAddress, reconcileMyCryptoAddresses } from "@/lib/breet-crypto.functions";
+import { toast } from "sonner";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AssistantComposerSizeReference } from "@/components/assistant-composer-frame";
 import { AccountTransferDialog } from "@/components/account-transfer-dialog";
-import { ArrowDownToLine, ArrowLeftRight, Copy, QrCode, Share2, Users, Globe, Eye, EyeOff, Clock3, Layers3 } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, Copy, QrCode, Share2, Users, Globe, Eye, EyeOff, Clock3, Layers3, Loader2 } from "lucide-react";
 
 const accountsQuery = () =>
   queryOptions({ queryKey: ["accounts", "overview"], queryFn: () => getAccountsOverview(), staleTime: 30_000 });
@@ -30,6 +32,30 @@ const sym = (currency: string) => (currency === "NGN" ? "₦" : currency === "US
 
 function Page() {
   const { data } = useSuspenseQuery(accountsQuery());
+  const queryClient = useQueryClient();
+  const reconciliationStarted = useRef(false);
+  useEffect(() => {
+    if (reconciliationStarted.current) return;
+    reconciliationStarted.current = true;
+    void reconcileMyCryptoAddresses().then((result) => {
+      if (result.updated > 0) void queryClient.invalidateQueries({ queryKey: ["accounts", "overview"] });
+    }).catch(() => {
+      // The wallet page remains usable with the last verified addresses during provider outages.
+    });
+  }, [queryClient]);
+  const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
+  const handleGenerateAddress = async (assetId: string) => {
+    setGeneratingAssetId(assetId);
+    try {
+      await generateCryptoAddress({ data: { assetId } });
+      await queryClient.invalidateQueries({ queryKey: ["accounts", "overview"] });
+      toast.success("Crypto deposit address is ready");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not generate crypto address");
+    } finally {
+      setGeneratingAssetId(null);
+    }
+  };
   const swapLocal = data.accounts.find(a => a.currency !== "USD")?.currency ?? null;
   const availableSwapPairs = swapLocal
     ? [{ from: swapLocal, to: "USD" }, { from: "USD", to: swapLocal }].filter(pair => supportsFlutterwaveFxPair(pair.from, pair.to))
@@ -199,13 +225,19 @@ function Page() {
                   </div>
                 </div>
               ) : (
-                <p className="rounded-md bg-secondary px-2 py-1 text-[10px] leading-3 text-muted-foreground sm:text-[11px] sm:leading-[14px]">
-                  Provider not connected. Address not available yet.
-                </p>
+                <div className="space-y-1">
+                  <p className="rounded-md bg-secondary px-2 py-1 text-[10px] leading-3 text-muted-foreground sm:text-[11px] sm:leading-[14px]">
+                    {data.providerConfigured ? "Generate your permanent Breet deposit address." : "Breet credentials are not configured yet."}
+                  </p>
+                  <Button size="sm" className="h-7 text-xs" disabled={!data.providerConfigured || generatingAssetId !== null} onClick={() => void handleGenerateAddress(asset.id)}>
+                    {generatingAssetId === asset.id ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
+                    {generatingAssetId === asset.id ? "Generating…" : "Generate address"}
+                  </Button>
+                </div>
               )}
               {asset.min_deposit != null ? (
                 <p className="text-[10px] leading-3 text-muted-foreground sm:text-[11px] sm:leading-[14px]">
-                  Minimum deposit: {asset.min_deposit} {asset.symbol}
+                  Minimum deposit: ${Number(asset.min_deposit).toLocaleString()} USD equivalent
                 </p>
               ) : null}
               </div>

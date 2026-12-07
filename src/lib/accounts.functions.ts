@@ -29,8 +29,8 @@ export const getAccountsOverview = createServerFn({ method: "GET" })
       await Promise.all([
         supabase.from("accounts").select("id, currency, created_at").eq("user_id", userId),
         collectPages((from, to) => supabase.from("account_ledger").select("id, account_id, kind, status, amount, currency, reference, created_at").eq("user_id", userId).order("created_at", { ascending: false }).order("id").range(from, to)).then(data => ({ data, error: null })),
-        supabase.from("crypto_assets").select("id, symbol, name, network, min_deposit").eq("active", true).order("symbol"),
-        supabase.from("crypto_addresses").select("id, asset_id, address, status").eq("user_id", userId),
+        (supabase as any).from("crypto_assets").select("id, symbol, name, network, min_deposit, provider_asset_id, provider_identifier, provider_is_active").eq("active", true).eq("provider_is_active", true).order("symbol"),
+        (supabase as any).from("crypto_addresses").select("id, asset_id, address, status, provider_wallet_id").eq("user_id", userId),
         supabase.from("fx_settings").select("ngn_per_usd, updated_at").eq("id", true).maybeSingle(),
       ]);
     if (accErr) throw new Error(accErr.message);
@@ -52,12 +52,12 @@ export const getAccountsOverview = createServerFn({ method: "GET" })
       country: prefs?.country ?? "NG",
       cryptoAssets: (assets ?? []).map((asset) => ({
         ...asset,
-        address: (addresses ?? []).find((a) => a.asset_id === asset.id) ?? null,
+        address: (addresses ?? []).find((a) => a.asset_id === asset.id && a.provider_wallet_id && a.status === "active") ?? null,
       })),
       fxRate: Number(fx?.ngn_per_usd ?? DEFAULT_NGN_PER_USD),
       fxUpdatedAt: fx?.updated_at ?? null,
-      // A secret's presence is not evidence of an operational provider adapter.
-      providerConnected: false,
+      // Credentials enable server-side requests; they do not imply Breet has been health-checked.
+      providerConfigured: Boolean(process.env["BREET_APP_ID"] && process.env["BREET_APP_SECRET"]),
     };
   });
 
