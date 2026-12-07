@@ -9,7 +9,16 @@ const assetSchema = z.object({
   symbol: z.string().min(1).max(20),
   network: z.string().min(1).max(80),
   minimum: z.coerce.number().finite().nonnegative(),
-  isActive: z.boolean(),
+  // Breet's published OpenAPI example does not include isActive.
+  // An asset present in the supported-assets response is available unless explicitly disabled.
+  isActive: z.boolean().optional().default(true),
+  icon: z.string().url().max(2048).optional(),
+  txLink: z.string().url().max(2048).optional(),
+  flagFeeUSD: z.coerce.number().finite().nonnegative().optional(),
+  type: z.string().max(40).optional(),
+  isAccountBased: z.boolean().optional(),
+  confirmations: z.number().int().nonnegative().optional(),
+  rate: z.record(z.string(), z.number().finite()).optional(),
 });
 
 type BreetAsset = z.infer<typeof assetSchema>;
@@ -25,6 +34,13 @@ type CryptoAsset = {
   provider_is_active: boolean;
 };
 
+class BreetRequestError extends Error {
+  constructor(readonly status: number) {
+    super("Breet request failed.");
+    this.name = "BreetRequestError";
+  }
+}
+
 function breetConfig() {
   const appId = process.env["BREET_APP_ID"];
   const appSecret = process.env["BREET_APP_SECRET"];
@@ -37,6 +53,8 @@ async function breetRequest(path: string, init?: RequestInit) {
   if (!config.configured) throw new Error("Breet is not configured. Add BREET_APP_ID and BREET_APP_SECRET to server secrets first.");
   const response = await fetch(`https://api.breet.io/v1${path}`, {
     ...init,
+    cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
     headers: {
       "x-app-id": config.appId!,
@@ -47,7 +65,7 @@ async function breetRequest(path: string, init?: RequestInit) {
     },
   });
   const body = await response.json().catch(() => null) as { success?: boolean; message?: string; data?: unknown } | null;
-  if (!response.ok || body?.success !== true) throw new Error("Breet request failed. Check the Breet dashboard credentials and environment.");
+  if (!response.ok || body?.success !== true) throw new BreetRequestError(response.status);
   return body.data;
 }
 
@@ -116,10 +134,21 @@ export const generateCryptoAddress = createServerFn({ method: "POST" })
     if (addressError) throw new Error("Could not check your existing crypto address.");
     if (existing?.status === "active" && existing.address) return { address: existing.address };
 
-    const raw = await breetRequest(`/trades/sell/assets/${encodeURIComponent(asset.provider_asset_id)}/generate-address`, {
-      method: "POST",
-      body: JSON.stringify({ label: userId }),
-    });
+    let raw: unknown;
+    try {
+      raw = await breetRequest(`/trades/sell/assets/${encodeURIComponent(asset.provider_asset_id)}/generate-address`, {
+        method: "POST",
+        body: JSON.stringify({ label: userId }),
+      });
+    } catch (error) {
+      // Breet rejects a repeated label with HTTP 400. Do not blindly retry: the
+      // first request may have succeeded remotely even if Fin3a did not receive it.
+      if (error instanceof BreetRequestError && error.status === 400) {
+        throw new Error("Breet reports that a wallet with this user label may already exist. Refresh your crypto wallet or contact support before trying again.");
+      }
+      throw new Error("Could not generate a Breet wallet address. Please try again later.");
+    }
+
     const wallet = z.object({ id: z.string().min(8).max(120), address: z.string().min(8).max(200) }).safeParse(raw);
     if (!wallet.success) throw new Error("Breet did not return a valid wallet address.");
 
