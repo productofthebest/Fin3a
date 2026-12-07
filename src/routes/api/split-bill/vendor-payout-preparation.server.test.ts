@@ -140,6 +140,31 @@ describe("POST /api/split-bill/vendor-payout-preparation", () => {
     });
   });
 
+  it("handles concurrent API retries without changing the preparation identity", async () => {
+    const sharedResult = {
+      status: "prepared",
+      preparation_id: preparationId,
+      payout_reference: "F3SV-45000000-0000-4000-8000-000000000010",
+      duplicate: true,
+    };
+    mocks.rpc.mockImplementation(async () => ({ data: sharedResult, error: null }));
+
+    const responses = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        handleVendorPayoutPreparationPost(request({ billId }, "vendor-payout-concurrent-key-01")),
+      ),
+    );
+
+    expect(responses.every((response) => response.status === 200)).toBe(true);
+    const payloads = await Promise.all(responses.map((response) => response.json()));
+    expect(new Set(payloads.map((payload) => payload.preparation.id))).toEqual(new Set([preparationId]));
+    expect(new Set(payloads.map((payload) => payload.preparation.payoutReference))).toEqual(
+      new Set([sharedResult.payout_reference]),
+    );
+    expect(mocks.rpc).toHaveBeenCalledTimes(12);
+    expect(mocks.rpc.mock.calls.every((call) => call[0] === "prepare_ngn_vendor_split_payout")).toBe(true);
+  });
+
   it("fails closed when the database cannot confirm preparation", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "internal database detail" } });
     const response = await handleVendorPayoutPreparationPost(request());
