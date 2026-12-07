@@ -70,6 +70,18 @@ function AdminCryptoPage() {
           </div>}
         </CardContent>
       </Card>
+      <Card className="mt-6">
+        <CardHeader><CardTitle className="text-base">Previous Breet deposit addresses</CardTitle></CardHeader>
+        <CardContent>
+          {assets.data.addressHistory.length === 0 ? <p className="text-sm text-muted-foreground">No provider-side address changes have been recorded.</p> :
+            <div className="divide-y divide-border">
+              {assets.data.addressHistory.map((entry: { id: string; user_id: string; asset_id: string; provider_wallet_id: string; address: string; replaced_at: string }) => <div key={entry.id} className="grid gap-1 py-3 text-xs sm:grid-cols-2">
+                <div className="min-w-0"><p className="font-medium">Previous address</p><p className="break-all font-mono text-muted-foreground">{entry.address}</p></div>
+                <div className="min-w-0 text-muted-foreground"><p>User: {entry.user_id}</p><p>Asset: {entry.asset_id}</p><p>Replaced: {new Date(entry.replaced_at).toLocaleString()}</p></div>
+              </div>)}
+            </div>}
+        </CardContent>
+      </Card>
       <p className="mt-4 text-xs text-muted-foreground">Removing an option disables it for new wallet address generation. Existing addresses and transaction history are retained. Sync again when Breet adds or removes supported assets.</p>
     </>}
   </AdminShell>;
