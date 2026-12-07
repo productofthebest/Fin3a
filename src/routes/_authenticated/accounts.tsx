@@ -34,13 +34,19 @@ function Page() {
   const { data } = useSuspenseQuery(accountsQuery());
   const queryClient = useQueryClient();
   const reconciliationStarted = useRef(false);
+  const [addressVerificationNotice, setAddressVerificationNotice] = useState<string | null>(null);
   useEffect(() => {
     if (reconciliationStarted.current) return;
     reconciliationStarted.current = true;
     void reconcileMyCryptoAddresses().then((result) => {
       if (result.updated > 0) void queryClient.invalidateQueries({ queryKey: ["accounts", "overview"] });
+      if (result.needsReview > 0) {
+        setAddressVerificationNotice("We couldn't verify one or more deposit addresses with Breet. Your last saved addresses have not been changed. Please contact support and wait for verification before sending crypto.");
+      } else {
+        setAddressVerificationNotice(null);
+      }
     }).catch(() => {
-      // The wallet page remains usable with the last verified addresses during provider outages.
+      setAddressVerificationNotice("Breet address verification is temporarily unavailable. Your saved addresses have not been changed. Please wait until verification is restored before sending crypto.");
     });
   }, [queryClient]);
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
@@ -200,6 +206,7 @@ function Page() {
       </Dialog>
       <section className="mt-3">
         <h2 className="font-display text-lg font-semibold">Crypto Addresses</h2>
+        {addressVerificationNotice ? <p role="alert" className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">{addressVerificationNotice}</p> : null}
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
           {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-lg border border-border bg-card p-2 shadow-sm sm:rounded-xl sm:p-3" aria-label={`${asset.name} wallet card`}>
               <div className="flex min-w-0 flex-col gap-0.5 text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">
