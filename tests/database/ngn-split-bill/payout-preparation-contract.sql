@@ -198,6 +198,12 @@ BEGIN
   END;
 
 
+  IF has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','INSERT')
+     OR has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','UPDATE')
+     OR has_table_privilege('service_role','public.split_bill_vendor_payout_attempts','DELETE') THEN
+    RAISE EXCEPTION 'Service role must write payout attempts only through guarded database functions';
+  END IF;
+
   -- A separate payout attempt is created without changing immutable preparation or settlement.
   v_result := public.create_ngn_vendor_payout_attempt(
     v_id,'F3SV-59000000000040008000000000000011',

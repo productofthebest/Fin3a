@@ -33,8 +33,8 @@ CREATE UNIQUE INDEX split_bill_vendor_payout_attempts_one_active_idx
   WHERE status IN ('queued','submitting','pending','unknown');
 
 ALTER TABLE public.split_bill_vendor_payout_attempts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.split_bill_vendor_payout_attempts FROM PUBLIC,anon,authenticated;
-GRANT ALL ON public.split_bill_vendor_payout_attempts TO service_role;
+REVOKE ALL ON public.split_bill_vendor_payout_attempts FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON public.split_bill_vendor_payout_attempts TO service_role;
 
 CREATE OR REPLACE FUNCTION public.create_ngn_vendor_payout_attempt(
   _preparation_id uuid,
