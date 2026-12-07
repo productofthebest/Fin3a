@@ -20,7 +20,7 @@ SELECT public.record_breet_webhook_event(
 \! touch "$READY_FILE"
 -- Keep the first transaction open so the second independent session must wait
 -- on the event-ID advisory lock until the first event insert commits.
-SELECT pg_sleep(4);
+SELECT pg_sleep(8);
 COMMIT;
 SQL
 
@@ -55,10 +55,29 @@ if [[ ! -f "$READY_FILE" ]]; then
   exit 1
 fi
 
-psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
+PGAPPNAME=breet-concurrency-session-b psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
   -v event_id="$event_id" -v provider_id="$provider_id" \
   -f "$tmp_dir/session-b.sql" >"$tmp_dir/session-b.out" 2>&1 &
 session_b_pid=$!
+
+# Confirm session B is actually blocked on the advisory lock while session A
+# still owns it. This proves the test exercises concurrent duplicate delivery.
+lock_observed=false
+for _ in $(seq 1 50); do
+  waiting="$(psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
+    -c "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'breet-concurrency-session-b' AND wait_event_type = 'Lock' AND wait_event = 'advisory';")"
+  if [[ "$waiting" == "1" ]]; then
+    lock_observed=true
+    break
+  fi
+  kill -0 "$session_b_pid" 2>/dev/null || break
+  sleep 0.1
+done
+if [[ "$lock_observed" != "true" ]]; then
+  cat "$tmp_dir/session-a.out" "$tmp_dir/session-b.out" 2>/dev/null || true
+  echo "Session B was not observed waiting on the event-ID advisory lock" >&2
+  exit 1
+fi
 
 wait "$session_a_pid" || { cat "$tmp_dir/session-a.out"; exit 1; }
 wait "$session_b_pid" || { cat "$tmp_dir/session-b.out"; exit 1; }
