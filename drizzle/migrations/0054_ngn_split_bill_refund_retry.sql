@@ -5,6 +5,9 @@
 ALTER TABLE public.split_bill_participant_payments
   DROP CONSTRAINT IF EXISTS split_bill_participant_payments_participant_id_key;
 
+ALTER TABLE public.split_bill_settlements
+  ADD COLUMN abort_reference text UNIQUE;
+
 ALTER TABLE public.split_bill_settlement_holds
   ADD COLUMN refund_ledger_id uuid UNIQUE
     REFERENCES public.account_ledger(id) ON DELETE RESTRICT;
@@ -413,7 +416,7 @@ BEGIN
   SET status='cancelled',settlement_status='cancelled',updated_at=now()
   WHERE id=_bill_id;
   UPDATE public.split_bill_settlements
-  SET status='cancelled',funded_at=NULL,updated_at=now()
+  SET status='cancelled',funded_at=NULL,abort_reference=_abort_reference,updated_at=now()
   WHERE id=_settlement.id;
 
   RETURN jsonb_build_object('status','cancelled',
