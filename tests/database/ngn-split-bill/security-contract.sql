@@ -101,7 +101,8 @@ BEGIN
         'release_failed_ngn_vendor_split_reservation',
         'abort_ngn_vendor_split_settlement',
         'refund_ngn_vendor_split_collection',
-        'audit_ngn_vendor_split_settlement'
+        'audit_ngn_vendor_split_settlement',
+        'register_ngn_vendor_split_beneficiary'
       )
       AND p.prosecdef
       AND NOT EXISTS (
