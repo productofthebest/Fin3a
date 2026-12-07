@@ -290,6 +290,31 @@ BEGIN
            WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
       RAISE EXCEPTION 'Successful attempt must not finalize settlement until guarded finalization is invoked';
     END IF;
+    -- Direct service-role table writes must not bypass the finalizer.
+    BEGIN
+      UPDATE public.split_bill_settlements
+      SET status='completed',completed_at=now()
+      WHERE id='59000000-0000-4000-8000-000000000005';
+      RAISE EXCEPTION 'Direct settlement completion unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Direct settlement completion unexpectedly succeeded' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '%guarded database finalization%' THEN RAISE; END IF;
+    END;
+    BEGIN
+      UPDATE public.split_bills
+      SET settlement_status='completed'
+      WHERE id='59000000-0000-4000-8000-000000000001';
+      RAISE EXCEPTION 'Direct bill completion unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Direct bill completion unexpectedly succeeded' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '%guarded database finalization%' THEN RAISE; END IF;
+    END;
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'funded'
+       OR (SELECT settlement_status FROM public.split_bills
+           WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
+      RAISE EXCEPTION 'Rejected direct completion changed funded settlement';
+    END IF;
     IF has_function_privilege('authenticated',
        'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE') THEN
       RAISE EXCEPTION 'Authenticated role must not execute settlement finalization';
