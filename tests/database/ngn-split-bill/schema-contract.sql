@@ -29,4 +29,27 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Settlement ledger immutability trigger missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='split_bill_settlements'
+      AND column_name='vendor_beneficiary_id'
+  ) THEN
+    RAISE EXCEPTION 'Immutable vendor beneficiary snapshot column missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.split_bill_vendor_beneficiaries'::regclass
+      AND tgname='split_bill_vendor_beneficiary_immutable'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Vendor beneficiary immutability trigger missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.split_bill_settlements'::regclass
+      AND tgname='split_bill_settlement_beneficiary_immutable'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Settlement beneficiary binding immutability trigger missing';
+  END IF;
 END $$;
