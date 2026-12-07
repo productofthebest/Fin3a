@@ -79,7 +79,8 @@ BEGIN
       'release_failed_ngn_vendor_split_reservation',
       'abort_ngn_vendor_split_settlement',
       'refund_ngn_vendor_split_collection',
-      'audit_ngn_vendor_split_settlement'
+      'audit_ngn_vendor_split_settlement',
+      'register_ngn_vendor_split_beneficiary'
     )
   LOOP
     IF has_function_privilege('authenticated',f.signature,'EXECUTE')
