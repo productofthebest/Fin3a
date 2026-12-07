@@ -21,6 +21,7 @@ DECLARE
   _minimum numeric;
   _provider_active boolean;
   _existing_id uuid;
+  _existing_provider_asset_id text;
   _count integer := 0;
 BEGIN
   PERFORM public.admin_require();
@@ -65,13 +66,13 @@ BEGIN
 
     -- A provider identifier is the primary identity. Never adopt a row owned by
     -- a different provider identifier merely because symbol/network happen to match.
-    SELECT id, provider_asset_id INTO _existing_id, _item
+    SELECT id, provider_asset_id INTO _existing_id, _existing_provider_asset_id
     FROM public.crypto_assets
     WHERE provider_identifier = _identifier
     FOR UPDATE;
 
     IF _existing_id IS NOT NULL THEN
-      IF _item->>'provider_asset_id' IS DISTINCT FROM _provider_asset_id THEN
+      IF _existing_provider_asset_id IS DISTINCT FROM _provider_asset_id THEN
         RAISE EXCEPTION 'Breet changed the asset ID for an existing provider identifier';
       END IF;
     ELSE
@@ -124,6 +125,7 @@ BEGIN
 
     _count := _count + 1;
     _existing_id := NULL;
+    _existing_provider_asset_id := NULL;
   END LOOP;
 
   INSERT INTO public.admin_audit_log (admin_id, action, detail)
