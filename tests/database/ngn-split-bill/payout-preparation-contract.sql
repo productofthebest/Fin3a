@@ -183,6 +183,17 @@ BEGIN
   IF (SELECT count(*) FROM public.split_bill_vendor_payout_preparations WHERE id=v_id)<>1 THEN
     RAISE EXCEPTION 'Immutable payout preparation record was changed or deleted';
   END IF;
+  BEGIN
+    TRUNCATE public.split_bill_vendor_payout_preparations;
+    RAISE EXCEPTION 'Payout preparation truncate unexpectedly succeeded';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='Payout preparation truncate unexpectedly succeeded' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%immutable%' THEN RAISE; END IF;
+  END;
+  IF (SELECT count(*) FROM public.split_bill_vendor_payout_preparations WHERE id=v_id)<>1 THEN
+    RAISE EXCEPTION 'Truncate unexpectedly removed immutable payout preparation';
+  END IF;
+
 
   -- A non-creator cannot prepare, even with the service role.
   BEGIN
