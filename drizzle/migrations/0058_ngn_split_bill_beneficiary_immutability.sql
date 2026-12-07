@@ -5,6 +5,13 @@ ALTER TABLE public.split_bill_settlements
   ADD COLUMN vendor_beneficiary_id uuid
     REFERENCES public.split_bill_vendor_beneficiaries(id) ON DELETE RESTRICT;
 
+-- Preserve the exact destination for any pre-existing beneficiary records.
+UPDATE public.split_bill_settlements s
+SET vendor_beneficiary_id = b.id
+FROM public.split_bill_vendor_beneficiaries b
+WHERE b.bill_id = s.bill_id
+  AND s.vendor_beneficiary_id IS NULL;
+
 CREATE OR REPLACE FUNCTION public.bind_ngn_vendor_split_beneficiary()
 RETURNS trigger
 LANGUAGE plpgsql
