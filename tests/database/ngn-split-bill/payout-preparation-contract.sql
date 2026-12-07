@@ -1,0 +1,179 @@
+-- Isolated contract tests for NGN vendor payout preparation.
+-- This file runs only against the disposable PostgreSQL service in CI.
+\set ON_ERROR_STOP on
+BEGIN;
+
+DO $$
+DECLARE
+  v_result jsonb;
+  v_id uuid;
+  v_ref text;
+BEGIN
+  INSERT INTO auth.users(id,email) VALUES
+    ('59000000-0000-4000-8000-000000000002','qa-payout-creator@example.invalid'),
+    ('59000000-0000-4000-8000-000000000004','qa-payout-participant@example.invalid');
+
+  INSERT INTO public.split_bills
+    (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+  VALUES
+    ('59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000002',
+     'QA payout preparation',100,'NGN','open','ngn_vendor','funded');
+
+  INSERT INTO public.split_bill_participants
+    (id,bill_id,user_id,amount,acceptance_status,accepted_at,payment_authorized_at)
+  VALUES
+    ('59000000-0000-4000-8000-000000000003',
+     '59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000004',
+     100,'accepted',now(),now());
+
+  INSERT INTO public.split_bill_settlements
+    (id,bill_id,expected_amount,collected_amount,status,funded_at)
+  VALUES
+    ('59000000-0000-4000-8000-000000000005',
+     '59000000-0000-4000-8000-000000000001',100,100,'funded',now());
+
+  INSERT INTO public.split_bill_vendor_beneficiaries
+    (id,bill_id,created_by,bank_code,bank_name,account_name,account_number_last4,verification_status,verified_at)
+  VALUES
+    ('59000000-0000-4000-8000-000000000006',
+     '59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000002',
+     '044','Access Bank','QA Vendor','1234','verified',now());
+
+  INSERT INTO public.split_bill_vendor_bank_secrets
+    (beneficiary_id,account_number_ciphertext,encryption_key_version)
+  VALUES
+    ('59000000-0000-4000-8000-000000000006',decode(repeat('ab',38),'hex'),'v1');
+
+  INSERT INTO public.accounts(id,user_id,currency)
+  VALUES ('59000000-0000-4000-8000-000000000007',
+          '59000000-0000-4000-8000-000000000004','NGN');
+
+  INSERT INTO public.account_ledger
+    (id,user_id,account_id,kind,status,amount,currency,provider,provider_ref)
+  VALUES
+    ('59000000-0000-4000-8000-000000000008',
+     '59000000-0000-4000-8000-000000000004',
+     '59000000-0000-4000-8000-000000000007',
+     'withdrawal','completed',100,'NGN','fin3a_split_bill_hold','qa-payout-wallet-debit');
+
+  INSERT INTO public.split_bill_participant_payments
+    (id,bill_id,participant_id,user_id,amount,idempotency_key,status,ledger_id,authorised_at,collected_at)
+  VALUES
+    ('59000000-0000-4000-8000-000000000009',
+     '59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000003',
+     '59000000-0000-4000-8000-000000000004',
+     100,'qa-payout-payment-idempotency-01','collected',
+     '59000000-0000-4000-8000-000000000008',now(),now());
+
+  INSERT INTO public.split_bill_settlement_holds
+    (id,settlement_id,bill_id,participant_id,payment_id,user_id,account_id,wallet_ledger_id,amount,currency,status,collected_at)
+  VALUES
+    ('59000000-0000-4000-8000-000000000010',
+     '59000000-0000-4000-8000-000000000005',
+     '59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000003',
+     '59000000-0000-4000-8000-000000000009',
+     '59000000-0000-4000-8000-000000000004',
+     '59000000-0000-4000-8000-000000000007',
+     '59000000-0000-4000-8000-000000000008',
+     100,'NGN','collected',now());
+
+  INSERT INTO public.split_bill_settlement_ledger
+    (settlement_id,bill_id,hold_id,entry_type,direction,amount,currency,idempotency_key,provider_reference)
+  VALUES
+    ('59000000-0000-4000-8000-000000000005',
+     '59000000-0000-4000-8000-000000000001',
+     '59000000-0000-4000-8000-000000000010',
+     'participant_collection','credit',100,'NGN',
+     'qa-payout-collection-journal-01','qa-payout-collection-ref-01');
+
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  v_result := public.prepare_ngn_vendor_split_payout(
+    '59000000-0000-4000-8000-000000000001',
+    'F3SV-59000000000040008000000000000001',
+    'qa-payout-preparation-idempotency-01',
+    '59000000-0000-4000-8000-000000000002'
+  );
+  IF v_result->>'status'<>'prepared' THEN
+    RAISE EXCEPTION 'Expected prepared status, got %',v_result;
+  END IF;
+  v_id := (v_result->>'preparation_id')::uuid;
+  v_ref := v_result->>'payout_reference';
+
+  -- Same key and different key both resolve to the one immutable preparation.
+  v_result := public.prepare_ngn_vendor_split_payout(
+    '59000000-0000-4000-8000-000000000001',
+    'F3SV-59000000000040008000000000000002',
+    'qa-payout-preparation-idempotency-01',
+    '59000000-0000-4000-8000-000000000002'
+  );
+  IF v_result->>'status'<>'prepared'
+     OR (v_result->>'preparation_id')::uuid<>v_id
+     OR v_result->>'payout_reference'<>v_ref
+     OR v_result->>'duplicate'<>'true' THEN
+    RAISE EXCEPTION 'Same-key retry did not return the original preparation: %',v_result;
+  END IF;
+
+  v_result := public.prepare_ngn_vendor_split_payout(
+    '59000000-0000-4000-8000-000000000001',
+    'F3SV-59000000000040008000000000000003',
+    'qa-payout-preparation-idempotency-02',
+    '59000000-0000-4000-8000-000000000002'
+  );
+  IF v_result->>'status'<>'already_prepared'
+     OR (v_result->>'preparation_id')::uuid<>v_id THEN
+    RAISE EXCEPTION 'Different-key retry did not resolve to the existing preparation: %',v_result;
+  END IF;
+
+  IF (SELECT count(*) FROM public.split_bill_vendor_payout_preparations
+      WHERE settlement_id='59000000-0000-4000-8000-000000000005')<>1 THEN
+    RAISE EXCEPTION 'More than one payout preparation exists for the settlement';
+  END IF;
+  IF (SELECT status FROM public.split_bill_settlements
+      WHERE id='59000000-0000-4000-8000-000000000005')<>'funded'
+     OR (SELECT settlement_status FROM public.split_bills
+         WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
+    RAISE EXCEPTION 'Preparation must not change settlement or bill to submitted/completed';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.split_bill_vendor_payout_preparations
+    WHERE id=v_id AND (status<>'prepared' OR amount<>100 OR currency<>'NGN'
+      OR account_number_last4<>'1234' OR beneficiary_id<>'59000000-0000-4000-8000-000000000006')
+  ) THEN
+    RAISE EXCEPTION 'Prepared record does not match the immutable beneficiary snapshot';
+  END IF;
+
+  -- A non-creator cannot prepare, even with the service role.
+  BEGIN
+    PERFORM public.prepare_ngn_vendor_split_payout(
+      '59000000-0000-4000-8000-000000000001',
+      'F3SV-59000000000040008000000000000004',
+      'qa-payout-preparation-idempotency-03',
+      '59000000-0000-4000-8000-000000000004'
+    );
+    RAISE EXCEPTION 'Non-creator unexpectedly prepared a payout';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='Non-creator unexpectedly prepared a payout' THEN RAISE; END IF;
+  END;
+
+  -- Incomplete collection is rejected even if an upstream status is forged.
+  UPDATE public.split_bill_participant_payments SET status='failed'
+  WHERE id='59000000-0000-4000-8000-000000000009';
+  BEGIN
+    PERFORM public.prepare_ngn_vendor_split_payout(
+      '59000000-0000-4000-8000-000000000001',
+      'F3SV-59000000000040008000000000000005',
+      'qa-payout-preparation-idempotency-04',
+      '59000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'Incomplete payment unexpectedly passed preparation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='Incomplete payment unexpectedly passed preparation' THEN RAISE; END IF;
+  END;
+END $$;
+
+ROLLBACK;
