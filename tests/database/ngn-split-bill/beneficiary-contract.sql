@@ -8,7 +8,7 @@ DECLARE
   bill uuid;
   participant uuid;
   v_account_id uuid;
-  beneficiary_id uuid := '35000000-0000-4000-8000-000000000003';
+  v_beneficiary_id uuid := '35000000-0000-4000-8000-000000000003';
   result jsonb;
   failed boolean := false;
 BEGIN
@@ -38,14 +38,14 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   result := public.register_ngn_vendor_split_beneficiary(
-    bill,beneficiary_id,creator,'044','Access Bank','QA Vendor','1234',
+    bill,v_beneficiary_id,creator,'044','Access Bank','QA Vendor','1234',
     decode(repeat('00',38),'hex'),'v1',now()
   );
   IF result->>'status'<>'registered' THEN RAISE EXCEPTION 'Atomic beneficiary registration failed: %',result; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.split_bill_vendor_beneficiaries b
     JOIN public.split_bill_vendor_bank_secrets s ON s.beneficiary_id=b.id
-    WHERE b.id=beneficiary_id AND b.bill_id=bill
+    WHERE b.id=v_beneficiary_id AND b.bill_id=bill
       AND b.verification_status='verified'
       AND octet_length(s.account_number_ciphertext)=38
   ) THEN RAISE EXCEPTION 'Beneficiary metadata and encrypted secret were not both persisted'; END IF;
