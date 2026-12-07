@@ -182,6 +182,32 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
   });
 
 
+  it("never reports a provider outcome when its database transition fails", async () => {
+    const outcomes = [
+      { outcome: "rejected", errorCode: "BANK_REJECTED" },
+      { outcome: "pending" },
+      { outcome: "unknown", errorCode: "PROVIDER_OUTCOME_UNKNOWN" },
+    ] as const;
+
+    for (const outcome of outcomes) {
+      mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+        if (name === "create_ngn_vendor_payout_attempt") {
+          return { data: { status: "created", attempt_id: attemptId, attempt_status: "queued", provider_reference: reference }, error: null };
+        }
+        if (args["_next_status"] === "submitting") return { data: { status: "submitting" }, error: null };
+        return { data: null, error: { message: "simulated database write failure" } };
+      });
+
+      const response = await handleVendorPayoutSubmissionPost(
+        request(),
+        database,
+        provider(vi.fn().mockResolvedValue(outcome)),
+      );
+      expect(response.status).toBe(503);
+      expect(JSON.stringify(await response.json())).not.toContain("simulated database write failure");
+    }
+  });
+
   it("records a definitive provider rejection as failed", async () => {
     const mockSubmit = vi.fn().mockResolvedValue({ outcome: "rejected", errorCode: "BANK_REJECTED" });
     const response = await handleVendorPayoutSubmissionPost(request(), database, provider(mockSubmit));
