@@ -71,7 +71,7 @@ CREATE FUNCTION public.validate_split_bill_settlement_hold()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -98,7 +98,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.validate_split_bill_settlement_hold() FROM PUBLIC,anon,authenticated;
 CREATE TRIGGER split_bill_settlement_hold_validate
   BEFORE INSERT OR UPDATE ON public.split_bill_settlement_holds
