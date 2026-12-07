@@ -318,7 +318,7 @@ BEGIN
       IF SQLERRM='Pending attempt unexpectedly finalized settlement' THEN RAISE; END IF;
     END;
     PERFORM public.transition_ngn_vendor_payout_attempt(
-      v_attempt_id,'successful','F3SV-59000000000040008000000000000011',
+      v_attempt_id,'successful','F3SV-59000000000040008000000000000014',
       'NGN',100,'qa-transfer-verified',NULL,true
     );
     IF (SELECT status FROM public.split_bill_vendor_payout_attempts WHERE id=v_attempt_id)<>'successful' THEN
