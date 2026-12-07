@@ -253,6 +253,14 @@ BEGIN
     END;
     PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'unknown',NULL,NULL,NULL,NULL,'TIMEOUT');
     BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59000000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Unknown attempt unexpectedly finalized settlement';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Unknown attempt unexpectedly finalized settlement' THEN RAISE; END IF;
+    END;
+    BEGIN
       PERFORM public.transition_ngn_vendor_payout_attempt(v_attempt_id,'submitting');
       RAISE EXCEPTION 'Unknown attempt unexpectedly retried without reconciliation';
     EXCEPTION WHEN raise_exception THEN
@@ -261,6 +269,14 @@ BEGIN
     PERFORM public.transition_ngn_vendor_payout_attempt(
       v_attempt_id,'pending',NULL,NULL,NULL,NULL,NULL,true
     );
+    BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59000000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Pending attempt unexpectedly finalized settlement';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Pending attempt unexpectedly finalized settlement' THEN RAISE; END IF;
+    END;
     PERFORM public.transition_ngn_vendor_payout_attempt(
       v_attempt_id,'successful','F3SV-59000000000040008000000000000011',
       'NGN',100,'qa-transfer-verified',NULL,true
@@ -272,8 +288,35 @@ BEGIN
         WHERE id='59000000-0000-4000-8000-000000000005')<>'funded'
        OR (SELECT settlement_status FROM public.split_bills
            WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
-      RAISE EXCEPTION 'Attempt lifecycle must not mark bill or settlement paid';
+      RAISE EXCEPTION 'Successful attempt must not finalize settlement until guarded finalization is invoked';
     END IF;
+    IF has_function_privilege('authenticated',
+       'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE') THEN
+      RAISE EXCEPTION 'Authenticated role must not execute settlement finalization';
+    END IF;
+    v_result := public.finalize_ngn_vendor_split_settlement(
+      '59000000-0000-4000-8000-000000000005',v_attempt_id
+    );
+    IF v_result->>'status'<>'completed'
+       OR v_result->>'attempt_id'<>v_attempt_id::text THEN
+      RAISE EXCEPTION 'Guarded settlement finalization returned unexpected result: %',v_result;
+    END IF;
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'completed'
+       OR (SELECT completed_at FROM public.split_bill_settlements
+           WHERE id='59000000-0000-4000-8000-000000000005') IS NULL
+       OR (SELECT settlement_status FROM public.split_bills
+           WHERE id='59000000-0000-4000-8000-000000000001')<>'completed' THEN
+      RAISE EXCEPTION 'Successful payout did not complete the matching bill and settlement';
+    END IF;
+    BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59000000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Already completed settlement unexpectedly finalized twice';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Already completed settlement unexpectedly finalized twice' THEN RAISE; END IF;
+    END;
     IF (SELECT amount FROM public.split_bill_vendor_payout_preparations WHERE id=v_id)<>100 THEN
       RAISE EXCEPTION 'Attempt lifecycle mutated immutable preparation';
     END IF;
