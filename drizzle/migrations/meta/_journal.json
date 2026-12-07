@@ -365,6 +365,13 @@
       "when": 1796640000000,
       "tag": "0051_breet_crypto_assets_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796640060000,
+      "tag": "0052_breet_asset_metadata",
+      "breakpoints": true
     }
   ]
 }
