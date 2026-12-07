@@ -70,7 +70,9 @@ async function verifyCompletedTrade(eventId: string, providerId: string): Promis
     if (!response.ok) throw new Error("Breet verification request failed");
     const body = await response.json().catch(() => null) as { success?: boolean; data?: unknown } | null;
     const parsed = body?.success === true ? providerTradeSchema.safeParse(body.data) : null;
-    if (!parsed?.success || parsed.data.id !== providerId) {
+    if (!parsed || !parsed.success) {
+      result = "invalid_response";
+    } else if (parsed.data.id !== providerId) {
       result = "invalid_response";
     } else {
       const trade = parsed.data;
