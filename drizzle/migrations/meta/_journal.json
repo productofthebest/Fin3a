@@ -400,6 +400,13 @@
       "when": 1796640300000,
       "tag": "0056_breet_webhook_concurrency_and_quote_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796640360000,
+      "tag": "0057_breet_transaction_verification_evidence",
+      "breakpoints": true
     }
   ]
 }
