@@ -174,6 +174,95 @@ jobs:
             exit 1
           fi
 
+          # Different bills, same wallet: only one 80 NGN reservation may
+          # succeed when the wallet has 100 NGN available.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.split_bills
+            (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+          VALUES
+            ('31000000-0000-4000-8000-000000000001','31000000-0000-4000-8000-000000000002',
+             'QA wallet race A',80,'NGN','open','ngn_vendor','awaiting_payment'),
+            ('31000000-0000-4000-8000-000000000003','31000000-0000-4000-8000-000000000002',
+             'QA wallet race B',80,'NGN','open','ngn_vendor','awaiting_payment');
+          INSERT INTO public.split_bill_participants
+            (id,bill_id,user_id,amount,acceptance_status,accepted_at)
+          VALUES
+            ('31000000-0000-4000-8000-000000000004','31000000-0000-4000-8000-000000000001',
+             '31000000-0000-4000-8000-000000000005',80,'accepted',now()),
+            ('31000000-0000-4000-8000-000000000006','31000000-0000-4000-8000-000000000003',
+             '31000000-0000-4000-8000-000000000005',80,'accepted',now());
+          INSERT INTO public.split_bill_settlements(bill_id,expected_amount,status)
+          VALUES
+            ('31000000-0000-4000-8000-000000000001',80,'awaiting_payment'),
+            ('31000000-0000-4000-8000-000000000003',80,'awaiting_payment');
+          INSERT INTO public.accounts(id,user_id,currency)
+          VALUES ('31000000-0000-4000-8000-000000000007',
+                  '31000000-0000-4000-8000-000000000005','NGN');
+          INSERT INTO public.account_ledger
+            (user_id,account_id,kind,status,amount,currency,provider,provider_ref)
+          VALUES ('31000000-0000-4000-8000-000000000005',
+                  '31000000-0000-4000-8000-000000000007',
+                  'deposit','completed',100,'NGN','qa','qa-wallet-race-funds-01');
+          SQL
+
+          mkdir -p /tmp/ngn-split-wallet-race
+          psql -X -v ON_ERROR_STOP=1 -Atqc "
+            BEGIN;
+            SELECT set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000005',true);
+            SELECT public.authorize_ngn_vendor_split_payment(
+              '31000000-0000-4000-8000-000000000004',
+              'qa-wallet-race-idempotency-key-A'
+            );
+            COMMIT;
+          " > /tmp/ngn-split-wallet-race/a.out 2>&1 &
+          pid_a=$!
+          psql -X -v ON_ERROR_STOP=1 -Atqc "
+            BEGIN;
+            SELECT set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000005',true);
+            SELECT public.authorize_ngn_vendor_split_payment(
+              '31000000-0000-4000-8000-000000000006',
+              'qa-wallet-race-idempotency-key-B'
+            );
+            COMMIT;
+          " > /tmp/ngn-split-wallet-race/b.out 2>&1 &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+
+          successes=$(grep -h -c '"status": "reserved"' /tmp/ngn-split-wallet-race/*.out || true)
+          insufficient=$(grep -h -c '"status": "insufficient_funds"' /tmp/ngn-split-wallet-race/*.out || true)
+          if [[ "$successes" -ne 1 || "$insufficient" -ne 1 ]]; then
+            cat /tmp/ngn-split-wallet-race/*.out
+            echo "Wallet overspend race failed: expected one reserved and one insufficient_funds response"
+            exit 1
+          fi
+
+          race_counts=$(psql -X -Atqc "
+            SELECT
+              (SELECT count(*) FROM public.split_bill_participant_payments
+               WHERE participant_id IN (
+                 '31000000-0000-4000-8000-000000000004',
+                 '31000000-0000-4000-8000-000000000006')),
+              (SELECT count(*) FROM public.split_bill_settlement_holds
+               WHERE participant_id IN (
+                 '31000000-0000-4000-8000-000000000004',
+                 '31000000-0000-4000-8000-000000000006')),
+              (SELECT count(*) FROM public.account_ledger
+               WHERE account_id='31000000-0000-4000-8000-000000000007'
+                 AND provider='fin3a_split_bill_hold'),
+              (SELECT COALESCE(sum(
+                 CASE WHEN kind IN ('deposit','transfer_in','swap_in') THEN amount ELSE -amount END
+               ),0)
+               FROM public.account_ledger
+               WHERE account_id='31000000-0000-4000-8000-000000000007'
+                 AND status IN ('completed','pending')
+                 AND NOT (status='pending' AND kind IN ('deposit','transfer_in','swap_in')));
+          ")
+          if [[ "$race_counts" != "1|1|1|20.00" ]]; then
+            echo "Wallet overspend invariant failed; expected 1|1|1|20.00, got: $race_counts"
+            exit 1
+          fi
+
       - name: Verify vendor Split Bill database contract
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
