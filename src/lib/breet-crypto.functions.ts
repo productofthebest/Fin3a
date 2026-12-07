@@ -1,0 +1,133 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const assetSchema = z.object({
+  id: z.string().min(1).max(120),
+  identifier: z.string().min(1).max(120),
+  name: z.string().min(1).max(120),
+  symbol: z.string().min(1).max(20),
+  network: z.string().min(1).max(80),
+  minimum: z.coerce.number().finite().nonnegative(),
+  isActive: z.boolean(),
+});
+
+type BreetAsset = z.infer<typeof assetSchema>;
+type CryptoAsset = {
+  id: string;
+  symbol: string;
+  name: string;
+  network: string;
+  min_deposit: number | null;
+  active: boolean;
+  provider_asset_id: string | null;
+  provider_identifier: string | null;
+  provider_is_active: boolean;
+};
+
+function breetConfig() {
+  const appId = process.env["BREET_APP_ID"];
+  const appSecret = process.env["BREET_APP_SECRET"];
+  const environment = process.env["BREET_ENV"] === "production" ? "production" : "sandbox";
+  return { appId, appSecret, environment, configured: Boolean(appId && appSecret) };
+}
+
+async function breetRequest(path: string, init?: RequestInit) {
+  const config = breetConfig();
+  if (!config.configured) throw new Error("Breet is not configured. Add BREET_APP_ID and BREET_APP_SECRET to server secrets first.");
+  const response = await fetch(`https://api.breet.io/v1${path}`, {
+    ...init,
+    signal: AbortSignal.timeout(15_000),
+    headers: {
+      "x-app-id": config.appId!,
+      "x-app-secret": config.appSecret!,
+      "X-Breet-Env": config.environment,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  const body = await response.json().catch(() => null) as { success?: boolean; message?: string; data?: unknown } | null;
+  if (!response.ok || body?.success !== true) throw new Error("Breet request failed. Check the Breet dashboard credentials and environment.");
+  return body.data;
+}
+
+async function requireAdmin(supabase: any, userId: string) {
+  const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (error || data !== true) throw new Error("Administrator access required.");
+}
+
+export const getAdminCryptoAssets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireAdmin(context.supabase, context.userId);
+    const { data, error } = await (context.supabase as any).from("crypto_assets").select("*").order("symbol").order("network");
+    if (error) throw new Error("Could not load crypto assets.");
+    return {
+      assets: (data ?? []) as CryptoAsset[],
+      providerConfigured: breetConfig().configured,
+      environment: breetConfig().environment,
+    };
+  });
+
+export const syncBreetCryptoAssets = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireAdmin(context.supabase, context.userId);
+    const raw = await breetRequest("/trades/assets");
+    const parsed = z.array(assetSchema).max(100).safeParse(raw);
+    if (!parsed.success) throw new Error("Breet returned an unsupported asset catalogue.");
+    const assets: BreetAsset[] = parsed.data;
+    const { data, error } = await (context.supabase as any).rpc("admin_sync_breet_crypto_assets", { _assets: assets });
+    if (error) throw new Error("Could not save the Breet asset catalogue.");
+    return { synced: Number(data ?? 0) };
+  });
+
+export const setCryptoAssetEnabled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ assetId: z.string().uuid(), active: z.boolean() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context.supabase, context.userId);
+    const { error } = await (context.supabase as any).rpc("admin_set_crypto_asset_active", {
+      _asset_id: data.assetId,
+      _active: data.active,
+    });
+    if (error) throw new Error(error.message.includes("unavailable") ? "Breet currently marks this asset as unavailable." : "Could not update the crypto asset.");
+    return { ok: true };
+  });
+
+export const generateCryptoAddress = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: asset, error: assetError } = await (supabase as any).from("crypto_assets")
+      .select("id, provider_asset_id, active, provider_is_active")
+      .eq("id", data.assetId)
+      .maybeSingle();
+    if (assetError || !asset || !asset.active || !asset.provider_is_active || !asset.provider_asset_id) {
+      throw new Error("This crypto asset is not currently available.");
+    }
+
+    const { data: existing, error: addressError } = await supabase.from("crypto_addresses")
+      .select("id, address, status")
+      .eq("user_id", userId)
+      .eq("asset_id", data.assetId)
+      .maybeSingle();
+    if (addressError) throw new Error("Could not check your existing crypto address.");
+    if (existing?.status === "active" && existing.address) return { address: existing.address };
+
+    const raw = await breetRequest(`/trades/sell/assets/${encodeURIComponent(asset.provider_asset_id)}/generate-address`, {
+      method: "POST",
+      body: JSON.stringify({ label: userId }),
+    });
+    const wallet = z.object({ id: z.string().min(8).max(120), address: z.string().min(8).max(200) }).safeParse(raw);
+    if (!wallet.success) throw new Error("Breet did not return a valid wallet address.");
+
+    const { data: saved, error: saveError } = await (supabase as any).rpc("create_crypto_address", {
+      _asset_id: data.assetId,
+      _address: wallet.data.address,
+      _provider_wallet_id: wallet.data.id,
+    });
+    if (saveError || !saved?.address) throw new Error("Breet created the address, but Fin3a could not save it. Contact support before generating another.");
+    return { address: String(saved.address) };
+  });
