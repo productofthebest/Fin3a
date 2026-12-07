@@ -181,4 +181,56 @@ describe("POST /api/split-bill/vendor-payout-submission", () => {
     });
   });
 
+
+  it("records a definitive provider rejection as failed", async () => {
+    const mockSubmit = vi.fn().mockResolvedValue({ outcome: "rejected", errorCode: "BANK_REJECTED" });
+    const response = await handleVendorPayoutSubmissionPost(request(), database, provider(mockSubmit));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      attempt: { id: attemptId, status: "failed", errorCode: "BANK_REJECTED" },
+    });
+  });
+
+  it("allows only one provider invocation across concurrent requests", async () => {
+    let attemptCreated = false;
+    let submittingClaimed = false;
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "create_ngn_vendor_payout_attempt") {
+        if (!attemptCreated) {
+          attemptCreated = true;
+          return { data: { status: "created", attempt_id: attemptId, attempt_status: "queued", provider_reference: reference }, error: null };
+        }
+        return { data: { status: "existing", attempt_id: attemptId, attempt_status: "queued", provider_reference: reference }, error: null };
+      }
+      if (args["_next_status"] === "submitting") {
+        if (submittingClaimed) return { data: null, error: { message: "already claimed" } };
+        submittingClaimed = true;
+      }
+      return { data: { status: "ok" }, error: null };
+    });
+    const mockSubmit = vi.fn().mockResolvedValue({
+      outcome: "successful", providerReference: reference, currency: "NGN",
+      amount: 1250, transferId: "mock-concurrent-transfer",
+    });
+    const mockProvider = provider(mockSubmit);
+    const responses = await Promise.all(
+      Array.from({ length: 12 }, () => handleVendorPayoutSubmissionPost(request(), database, mockProvider)),
+    );
+    expect(mockSubmit).toHaveBeenCalledTimes(1);
+    expect(responses.every(response => [200, 202].includes(response.status))).toBe(true);
+  });
+
+  it("rejects a beneficiary that no longer matches the immutable preparation", async () => {
+    mocks.from.mockImplementation((table: string) => query(
+      table === "split_bill_vendor_beneficiaries"
+        ? { ...(rows[table] as object), verification_status: "pending" }
+        : rows[table],
+    ));
+    const mockSubmit = vi.fn();
+    const response = await handleVendorPayoutSubmissionPost(request(), database, provider(mockSubmit));
+    expect(response.status).toBe(409);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
 });
