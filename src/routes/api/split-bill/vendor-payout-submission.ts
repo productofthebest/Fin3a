@@ -246,7 +246,8 @@ export async function handleVendorPayoutReconciliationPost(
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     if (result.outcome === "unknown") {
-      await transition(database, attempt.id, "unknown", { errorCode: result.errorCode, reconciliation: true });
+      const errorCode = /^[A-Z0-9_]{1,64}$/.test(result.errorCode) ? result.errorCode : "RECONCILIATION_OUTCOME_UNKNOWN";
+      await transition(database, attempt.id, "unknown", { errorCode, reconciliation: true });
       return Response.json({ attempt: { id: attempt.id, status: "unknown" } },
         { status: 202, headers: { "Cache-Control": "no-store" } });
     }
