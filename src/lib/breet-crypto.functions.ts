@@ -133,7 +133,7 @@ export const setCryptoAssetEnabled = createServerFn({ method: "POST" })
 export const reconcileMyCryptoAddresses = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: addresses, error } = await context.supabase.from("crypto_addresses")
+    const { data: addresses, error } = await (context.supabase as any).from("crypto_addresses")
       .select("id, asset_id, address, provider_wallet_id, status")
       .eq("user_id", context.userId)
       .eq("status", "active")
@@ -147,7 +147,7 @@ export const reconcileMyCryptoAddresses = createServerFn({ method: "POST" })
     for (const address of addresses ?? []) {
       if (!address.provider_wallet_id) { needsReview += 1; continue; }
       try {
-        const { data: expectedAsset, error: expectedAssetError } = await context.supabase
+        const { data: expectedAsset, error: expectedAssetError } = await (context.supabase as any)
           .from("crypto_assets")
           .select("provider_asset_id, provider_identifier")
           .eq("id", address.asset_id)
@@ -196,7 +196,7 @@ export const generateCryptoAddress = createServerFn({ method: "POST" })
       throw new Error("This crypto asset is not currently available.");
     }
 
-    const { data: existing, error: addressError } = await supabase.from("crypto_addresses")
+    const { data: existing, error: addressError } = await (supabase as any).from("crypto_addresses")
       .select("id, address, status, provider_wallet_id")
       .eq("user_id", userId)
       .eq("asset_id", data.assetId)
