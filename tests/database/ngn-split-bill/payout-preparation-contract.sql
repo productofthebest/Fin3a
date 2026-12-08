@@ -440,6 +440,25 @@ BEGIN
        'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE') THEN
       RAISE EXCEPTION 'Settlement finalization execute permissions are not restricted to service_role';
     END IF;
+
+    -- Defense in depth: even a direct invocation under an authenticated JWT
+    -- role must be rejected by the SECURITY DEFINER function itself.
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
+    BEGIN
+      PERFORM public.finalize_ngn_vendor_split_settlement(
+        '59000000-0000-4000-8000-000000000005',v_attempt_id
+      );
+      RAISE EXCEPTION 'Authenticated role unexpectedly finalized vendor settlement';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Authenticated role unexpectedly finalized vendor settlement' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '%Service role required%' THEN RAISE; END IF;
+    END;
+    PERFORM set_config('request.jwt.claim.role','service_role',true);
+    IF (SELECT status FROM public.split_bill_settlements
+        WHERE id='59000000-0000-4000-8000-000000000005')<>'funded' THEN
+      RAISE EXCEPTION 'Rejected authenticated finalization changed settlement state';
+    END IF;
+
     IF has_table_privilege('service_role',
        'public.ngn_vendor_settlement_finalization_guards','INSERT')
        OR has_table_privilege('service_role',
