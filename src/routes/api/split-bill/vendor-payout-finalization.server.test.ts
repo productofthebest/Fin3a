@@ -195,6 +195,26 @@ describe("POST /api/split-bill/vendor-payout-finalization", () => {
     expect(JSON.stringify(await response.json())).not.toContain("sensitive database internals");
   });
 
+  it("refuses a completed RPC response that identifies a different settlement or attempt", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: {
+        status: "completed",
+        settlement_id: "62000000-0000-4000-8000-000000000099",
+        attempt_id: "62000000-0000-4000-8000-000000000098",
+      },
+      error: null,
+    });
+
+    const response = await handleVendorPayoutFinalizationPost(request(), database);
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "The guarded vendor settlement finalization could not be confirmed.",
+    });
+    expect(rows.split_bill_settlements.status).toBe("funded");
+    expect(rows.split_bills.settlement_status).toBe("funded");
+  });
+
   it("returns an idempotent success only when settlement and bill already match this attempt", async () => {
     rows.split_bill_vendor_payout_attempts.status = "successful";
     rows.split_bill_settlements.status = "completed";
