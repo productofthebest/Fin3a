@@ -33,6 +33,7 @@ describe("isolated Breet crypto database invariants", () => {
       const userId = crypto.randomUUID();
       const adminId = crypto.randomUUID();
       const assetId = crypto.randomUUID();
+      const testSymbol = `T${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
       const walletId = `breet-${crypto.randomUUID()}`;
       try {
         expect((await db`select current_database() as name, host(inet_server_addr()) as host`)[0]).toEqual({
@@ -68,14 +69,14 @@ describe("isolated Breet crypto database invariants", () => {
             insert into public.crypto_assets
               (id,symbol,name,network,min_deposit,active,provider_asset_id,provider_identifier,provider_is_active)
             values
-              (${assetId},'TST','Test Token','Testnet',1,true,${`asset-${crypto.randomUUID()}`},${`identifier-${crypto.randomUUID()}`},true)
+              (${assetId},${testSymbol},'Test Token','Testnet',1,true,${`asset-${crypto.randomUUID()}`},${`identifier-${crypto.randomUUID()}`},true)
           `;
 
           const catalogue = [{
             id: `breet-asset-${crypto.randomUUID()}`,
             identifier: `TST-Testnet-${crypto.randomUUID()}`,
             name: "Breet Test Token",
-            symbol: "TST",
+            symbol: testSymbol,
             network: "Testnet",
             minimum: 2,
             isActive: true,
@@ -84,6 +85,7 @@ describe("isolated Breet crypto database invariants", () => {
             await adminTx`select set_config('request.jwt.claim.sub', ${userId}, true)`;
             await adminTx.unsafe("SET LOCAL ROLE authenticated");
             await adminTx`select public.admin_sync_breet_crypto_assets(${JSON.stringify(catalogue)}::jsonb)`;
+            await adminTx.unsafe("RESET ROLE");
           })).rejects.toThrow(/forbidden/i);
 
           const synced = await tx.begin(async (adminTx) => {
@@ -99,7 +101,7 @@ describe("isolated Breet crypto database invariants", () => {
           expect(syncedAsset).toHaveLength(1);
           expect(syncedAsset[0]).toMatchObject({
             name: "Breet Test Token",
-            symbol: "TST",
+            symbol: testSymbol,
             network: "Testnet",
             min_deposit: "2",
             provider_identifier: catalogue[0]!.identifier,
