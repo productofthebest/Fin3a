@@ -45,7 +45,7 @@ function Page() {
   const swapTo = selectedSwapPair?.to ?? "USD";
   return (
     <AppShell>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300">Fin3a Web3</p><h1 className="mt-1 font-display text-3xl font-bold tracking-tight">Your wallet</h1><p className="mt-1 text-sm text-muted-foreground">Your NGN and USD balances, with crypto deposit options.</p></div><Link to="/activity" className="text-sm font-medium text-amber-300 hover:text-amber-200">View activity →</Link></div>
+      <h1 className="-mt-4 font-display text-3xl font-bold">Wallet</h1>
       <div className="mt-2 grid gap-2 sm:mt-3 sm:gap-3">
         {data.accounts.map((account) => {
           const balanceHidden = Boolean(hiddenBalances[account.id]);
@@ -54,15 +54,15 @@ function Page() {
             <div key={account.id} className="grid min-w-0">
               <div className="col-start-1 row-start-1"><AssistantComposerSizeReference /></div>
               <section
-                className="relative isolate col-start-1 row-start-1 min-w-0 overflow-hidden rounded-[18px] border border-amber-300/20 bg-[#101010] px-3 py-3 text-white shadow-[0_12px_40px_rgba(0,0,0,0.28)] sm:rounded-[22px] sm:px-5 sm:py-4"
+                className="relative isolate col-start-1 row-start-1 min-w-0 overflow-hidden rounded-[18px] border border-violet-100 bg-white px-3 py-2.5 text-slate-950 shadow-[0_6px_18px_rgba(91,48,150,0.08)] sm:rounded-[22px] sm:px-5 sm:py-3"
                 aria-label={`${account.currency} balance card`}
               >
-                <div aria-hidden="true" className="pointer-events-none absolute -right-12 top-14 h-32 w-64 rounded-full bg-gradient-to-l from-amber-300/20 via-amber-200/10 to-transparent blur-2xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -right-10 h-28 w-72 -rotate-12 rounded-[100%] border-t border-amber-300/15 bg-gradient-to-l from-amber-300/10 via-amber-100/5 to-transparent" />
+                <div aria-hidden="true" className="pointer-events-none absolute -right-12 top-14 h-32 w-64 rounded-full bg-gradient-to-l from-violet-200/75 via-violet-100/45 to-transparent blur-2xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -right-10 h-28 w-72 -rotate-12 rounded-[100%] border-t border-violet-100 bg-gradient-to-l from-violet-100/75 via-violet-50/45 to-transparent" />
                 <div className="relative z-10">
                   <div className="flex items-center justify-between gap-3">
                     <h2 className="flex items-center gap-1.5 font-display text-base font-semibold tracking-tight"><span aria-hidden="true" className="text-base leading-none">{fiatWalletFlag(account.currency, data.country)}</span>{account.currency} Wallet</h2>
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-300/10 text-xs font-semibold text-amber-200 sm:size-8">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-semibold text-violet-800 sm:size-8">
                       {sym(account.currency)}
                     </span>
                   </div>
@@ -72,7 +72,7 @@ function Page() {
                     </p>
                     <button
                       type="button"
-                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-amber-300/10 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-violet-50 hover:text-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                       aria-label={balanceHidden ? "Show balance" : "Hide balance"}
                       aria-pressed={balanceHidden}
                       onClick={() => setHiddenBalances(current => ({ ...current, [account.id]: !current[account.id] }))}
@@ -81,25 +81,25 @@ function Page() {
                     </button>
                     <p className="text-xs text-slate-500">Available balance</p>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2 sm:mt-3 sm:gap-2 sm:pt-3">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-violet-100 pt-2 sm:mt-3 sm:gap-2 sm:pt-3">
                     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-amber-300/15 bg-amber-300/10 text-amber-200 sm:size-8">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-100 bg-violet-50 text-violet-700 sm:size-8">
                         <Clock3 className="size-3 sm:size-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[10px] leading-3 text-white/50 sm:text-xs">Pending Balance</p>
-                        <p className="break-all text-xs font-semibold text-white sm:text-sm">
+                        <p className="text-[10px] leading-3 text-slate-500 sm:text-xs">Pending Balance</p>
+                        <p className="break-all text-xs font-semibold text-slate-950 sm:text-sm">
                           {balanceHidden ? masked : fmt(account.currency, account.balance.pending)}
                         </p>
                       </div>
                     </div>
-                    <div className="flex min-w-0 items-center gap-1.5 border-l border-white/10 pl-2 sm:gap-2.5 sm:pl-3">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-amber-300/15 bg-amber-300/10 text-amber-200 sm:size-8">
+                    <div className="flex min-w-0 items-center gap-1.5 border-l border-violet-100 pl-2 sm:gap-2.5 sm:pl-3">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-100 bg-violet-50 text-violet-700 sm:size-8">
                         <Layers3 className="size-3 sm:size-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[10px] leading-3 text-white/50 sm:text-xs">Total Balance</p>
-                        <p className="break-all text-xs font-semibold text-white sm:text-sm">
+                        <p className="text-[10px] leading-3 text-slate-500 sm:text-xs">Total Balance</p>
+                        <p className="break-all text-xs font-semibold text-slate-950 sm:text-sm">
                           {balanceHidden ? masked : fmt(account.currency, account.balance.total)}
                         </p>
                       </div>
@@ -173,9 +173,9 @@ function Page() {
         </DialogContent>
       </Dialog>
       <section className="mt-3">
-        <div className="mb-3 flex items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">On-chain</p><h2 className="mt-1 font-display text-xl font-semibold">Crypto deposits</h2><p className="mt-1 text-xs text-muted-foreground">Deposit addresses by supported asset and network. Deposits convert to your selected NGN or USD wallet currency.</p></div><span className="rounded-full border border-amber-300/20 bg-amber-300/5 px-3 py-1 text-xs text-amber-200">Web3 assets</span></div>
+        <h2 className="font-display text-lg font-semibold">Crypto Addresses</h2>
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
-          {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-xl border border-amber-300/15 bg-[#101010] p-3 text-white shadow-[0_10px_30px_rgba(0,0,0,0.2)] sm:rounded-2xl sm:p-4" aria-label={`${asset.name} wallet card`}>
+          {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-lg border border-border bg-card p-2 shadow-sm sm:rounded-xl sm:p-3" aria-label={`${asset.name} wallet card`}>
               <div className="flex min-w-0 flex-col gap-0.5 text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -184,11 +184,11 @@ function Page() {
                     {asset.symbol} · {asset.network}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-md border border-amber-300/15 bg-amber-300/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 sm:px-2 sm:py-1 sm:text-xs">{asset.symbol}</span>
+                <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-medium sm:px-2 sm:py-1 sm:text-xs">{asset.symbol}</span>
               </div>
               {asset.address ? (
                 <div>
-                  <p className="break-all rounded-md border border-white/10 bg-white/5 px-2 py-2 font-mono text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">{asset.address.address}</p>
+                  <p className="break-all rounded-md bg-secondary px-2 py-1 font-mono text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">{asset.address.address}</p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <button type="button" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] hover:bg-secondary sm:px-2 sm:py-1 sm:text-xs">
                       <Copy className="size-3" /> Copy
@@ -199,7 +199,7 @@ function Page() {
                   </div>
                 </div>
               ) : (
-                <p className="rounded-md border border-white/10 bg-white/5 px-2 py-2 text-[10px] leading-3 text-white/55 sm:text-[11px] sm:leading-[14px]">
+                <p className="rounded-md bg-secondary px-2 py-1 text-[10px] leading-3 text-muted-foreground sm:text-[11px] sm:leading-[14px]">
                   Provider not connected. Address not available yet.
                 </p>
               )}
