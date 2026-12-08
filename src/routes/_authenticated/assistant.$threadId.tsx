@@ -321,26 +321,26 @@ function ChatWindow({ threadId, name }: { threadId: string; name?: string | unde
     <section className="flex flex-col">
       {empty ? (
         <>
-          <div className="grid items-center gap-4">
+          <div className="relative overflow-hidden rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#1b160b] via-[#101010] to-[#080808] p-5 shadow-[0_18px_52px_rgba(0,0,0,0.28)] sm:p-8"><div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-amber-300/10 blur-3xl" /><div className="relative z-10 grid items-center gap-4">
             <div>
-              <p className="text-sm font-medium text-foreground/80">{greeting()}{name ? `, ${name}` : ""} 👋</p>
-              <h1 className="mt-3 text-4xl font-medium leading-[1.15] tracking-tight sm:text-[46px]">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">Fin3a AI · Personal financial intelligence</p><p className="mt-3 text-sm font-medium text-white/75">{greeting()}{name ? `, ${name}` : ""} 👋</p>
+              <h1 className="mt-2 text-4xl font-semibold leading-[1.12] tracking-tight text-white sm:text-[46px]">
                 How Can I <span className="text-primary">Assist</span>
                 <br /><span className="text-primary">You</span> Today?
               </h1>
-              <p className="mt-5 max-w-[290px] text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-5 max-w-xl text-sm leading-relaxed text-white/60">
                 Your AI finance assistant to simplify, analyze and help you make smarter financial decisions.
               </p>
-            </div>
+            </div></div>
           </div>
 
-          <h2 className="order-1 mt-8 text-[15px] font-medium">Try Asking Fin3a.</h2>
+          <h2 className="order-1 mt-8 text-[15px] font-semibold text-foreground">Explore your finances with Fin3a AI</h2>
           <div className="order-3">
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <button
               type="button"
               onClick={() => send("Contact Support")}
-              className="flex items-center gap-3 rounded-xl border border-border bg-card/80 px-4 py-4 text-left shadow-sm transition-colors hover:border-accent"
+              className="flex items-center gap-3 rounded-xl border border-amber-300/15 bg-[#101010] px-4 py-4 text-left text-white shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:border-amber-300/40 hover:bg-[#15130f]"
             >
               <Headset className="size-6 shrink-0 text-primary" strokeWidth={1.5} />
               <span className="min-w-0 flex-1 text-[13px] leading-snug font-medium text-foreground">Contact Support</span>
@@ -354,7 +354,7 @@ function ChatWindow({ threadId, name }: { threadId: string; name?: string | unde
                 type="button"
                 onClick={() => send(s.text)}
                 disabled={busy}
-                className="group flex items-center gap-3 rounded-xl border border-border bg-card/80 px-4 py-4 text-left shadow-sm transition-colors hover:border-accent"
+                className="group flex items-center gap-3 rounded-xl border border-amber-300/15 bg-[#101010] px-4 py-4 text-left text-white shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:border-amber-300/40 hover:bg-[#15130f]"
               >
                 <s.icon className="size-6 shrink-0 text-primary" strokeWidth={1.5} />
                 <span className="min-w-0 flex-1 text-[13px] leading-snug text-foreground">{s.text}</span>
