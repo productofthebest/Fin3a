@@ -112,20 +112,30 @@ describe("isolated Breet crypto database invariants", () => {
           await expect(tx`select public.admin_sync_breet_crypto_assets('{"invalid":true}'::jsonb)`).rejects.toThrow(/Invalid Breet asset catalogue/);
 
           const create = async (address: string, providerWalletId: string) =>
-            (await tx`
-              select public.create_crypto_address(
-                ${userId}::uuid,${assetId}::uuid,${address},${providerWalletId}
-              ) as result
-            `)[0]?.["result"] as { status: string; address: string };
+            tx.begin(async (serviceTx) => {
+              await serviceTx.unsafe("SET LOCAL ROLE service_role");
+              const result = await serviceTx`
+                select public.create_crypto_address(
+                  ${userId}::uuid,${assetId}::uuid,${address},${providerWalletId}
+                ) as result
+              `;
+              await serviceTx.unsafe("RESET ROLE");
+              return result[0]?.["result"] as { status: string; address: string };
+            });
           expect(await create("TtestAddress0001", walletId)).toMatchObject({ status: "created", address: "TtestAddress0001" });
           expect(await create("TtestAddress0001", walletId)).toMatchObject({ status: "existing", address: "TtestAddress0001" });
           await expect(create("TtestAddress0002", walletId)).rejects.toThrow(/replacement refused/);
           const sync = async (providerWalletId: string, address: string) =>
-            (await tx`
-              select public.sync_breet_crypto_address(
-                ${userId}::uuid,${assetId}::uuid,${providerWalletId},${address}
-              ) as result
-            `)[0]?.["result"] as { status: string; address: string };
+            tx.begin(async (serviceTx) => {
+              await serviceTx.unsafe("SET LOCAL ROLE service_role");
+              const result = await serviceTx`
+                select public.sync_breet_crypto_address(
+                  ${userId}::uuid,${assetId}::uuid,${providerWalletId},${address}
+                ) as result
+              `;
+              await serviceTx.unsafe("RESET ROLE");
+              return result[0]?.["result"] as { status: string; address: string };
+            });
           expect(await sync(walletId, "TtestAddress0001")).toMatchObject({ status: "unchanged" });
           expect(await sync(walletId, "TtestAddress0002")).toMatchObject({ status: "updated", address: "TtestAddress0002" });
           await expect(sync(`breet-${crypto.randomUUID()}`, "TtestAddress0003")).rejects.toThrow(/identity mismatch/);
