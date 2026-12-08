@@ -401,6 +401,39 @@ BEGIN
            WHERE id='59000000-0000-4000-8000-000000000001')<>'funded' THEN
       RAISE EXCEPTION 'Rejected direct completion changed funded settlement';
     END IF;
+    -- Direct INSERT must not create a settlement already marked completed.
+    INSERT INTO public.split_bills
+      (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+    VALUES
+      ('59200000-0000-4000-8000-000000000001',
+       '59000000-0000-4000-8000-000000000002',
+       'QA direct settlement insert guard',1,'NGN','open','ngn_vendor','funded');
+    BEGIN
+      INSERT INTO public.split_bill_settlements
+        (id,bill_id,expected_amount,collected_amount,status,funded_at,completed_at)
+      VALUES
+        ('59200000-0000-4000-8000-000000000005',
+         '59200000-0000-4000-8000-000000000001',1,1,'completed',now(),now());
+      RAISE EXCEPTION 'Direct completed settlement INSERT unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Direct completed settlement INSERT unexpectedly succeeded' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '%guarded database finalization%' THEN RAISE; END IF;
+    END;
+
+    -- Direct INSERT must not create a bill already marked settlement-completed.
+    BEGIN
+      INSERT INTO public.split_bills
+        (id,creator_id,title,total_amount,currency,status,settlement_mode,settlement_status)
+      VALUES
+        ('59300000-0000-4000-8000-000000000001',
+         '59000000-0000-4000-8000-000000000002',
+         'QA direct bill insert guard',1,'NGN','open','ngn_vendor','completed');
+      RAISE EXCEPTION 'Direct completed bill INSERT unexpectedly succeeded';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM='Direct completed bill INSERT unexpectedly succeeded' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '%guarded database finalization%' THEN RAISE; END IF;
+    END;
+
     IF has_function_privilege('authenticated',
        'public.finalize_ngn_vendor_split_settlement(uuid,uuid)','EXECUTE')
        OR NOT has_function_privilege('service_role',
