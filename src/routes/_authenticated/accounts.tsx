@@ -45,7 +45,7 @@ function Page() {
   const swapTo = selectedSwapPair?.to ?? "USD";
   return (
     <AppShell>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300">Fin3a Web3</p><h1 className="mt-1 font-display text-3xl font-bold tracking-tight">Your wallet</h1><p className="mt-1 text-sm text-muted-foreground">Fiat accounts and digital assets, together in one place.</p></div><Link to="/activity" className="text-sm font-medium text-amber-300 hover:text-amber-200">View activity →</Link></div>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300">Fin3a Web3</p><h1 className="mt-1 font-display text-3xl font-bold tracking-tight">Your wallet</h1><p className="mt-1 text-sm text-muted-foreground">Your NGN and USD balances, with crypto deposit options.</p></div><Link to="/activity" className="text-sm font-medium text-amber-300 hover:text-amber-200">View activity →</Link></div>
       <div className="mt-2 grid gap-2 sm:mt-3 sm:gap-3">
         {data.accounts.map((account) => {
           const balanceHidden = Boolean(hiddenBalances[account.id]);
@@ -72,7 +72,7 @@ function Page() {
                     </p>
                     <button
                       type="button"
-                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-violet-50 hover:text-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-amber-300/10 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                       aria-label={balanceHidden ? "Show balance" : "Hide balance"}
                       aria-pressed={balanceHidden}
                       onClick={() => setHiddenBalances(current => ({ ...current, [account.id]: !current[account.id] }))}
@@ -94,12 +94,12 @@ function Page() {
                       </div>
                     </div>
                     <div className="flex min-w-0 items-center gap-1.5 border-l border-white/10 pl-2 sm:gap-2.5 sm:pl-3">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-100 bg-violet-50 text-violet-700 sm:size-8">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-amber-300/15 bg-amber-300/10 text-amber-200 sm:size-8">
                         <Layers3 className="size-3 sm:size-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[10px] leading-3 text-slate-500 sm:text-xs">Total Balance</p>
-                        <p className="break-all text-xs font-semibold text-slate-950 sm:text-sm">
+                        <p className="text-[10px] leading-3 text-white/50 sm:text-xs">Total Balance</p>
+                        <p className="break-all text-xs font-semibold text-white sm:text-sm">
                           {balanceHidden ? masked : fmt(account.currency, account.balance.total)}
                         </p>
                       </div>
@@ -173,7 +173,7 @@ function Page() {
         </DialogContent>
       </Dialog>
       <section className="mt-3">
-        <div className="mb-3 flex items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">On-chain</p><h2 className="mt-1 font-display text-xl font-semibold">Crypto portfolio</h2><p className="mt-1 text-xs text-muted-foreground">Wallet addresses by asset and network. Provider availability is shown honestly.</p></div><span className="rounded-full border border-amber-300/20 bg-amber-300/5 px-3 py-1 text-xs text-amber-200">Web3 assets</span></div>
+        <div className="mb-3 flex items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">On-chain</p><h2 className="mt-1 font-display text-xl font-semibold">Crypto deposits</h2><p className="mt-1 text-xs text-muted-foreground">Deposit addresses by supported asset and network. Deposits convert to your selected NGN or USD wallet currency.</p></div><span className="rounded-full border border-amber-300/20 bg-amber-300/5 px-3 py-1 text-xs text-amber-200">Web3 assets</span></div>
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
           {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-xl border border-amber-300/15 bg-[#101010] p-3 text-white shadow-[0_10px_30px_rgba(0,0,0,0.2)] sm:rounded-2xl sm:p-4" aria-label={`${asset.name} wallet card`}>
               <div className="flex min-w-0 flex-col gap-0.5 text-[10px] leading-3 sm:text-[11px] sm:leading-[14px]">
