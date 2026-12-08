@@ -210,11 +210,21 @@ describe("POST /api/split-bill/vendor-payout-finalization", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("accepts a concurrent winner only after re-reading the exact completed payout", async () => {
+  it("accepts concurrent API requests only after one guarded winner is confirmed by a fresh read", async () => {
     let rpcCalls = 0;
+    let winnerChosen = false;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+
     mocks.rpc.mockImplementation(async () => {
       rpcCalls += 1;
-      if (rpcCalls === 1) {
+      if (rpcCalls === 2) releaseBarrier();
+      await barrier;
+
+      if (!winnerChosen) {
+        winnerChosen = true;
         rows.split_bill_settlements.status = "completed";
         rows.split_bill_settlements.payout_reference = providerReference;
         rows.split_bill_settlements.provider_transfer_id = transferId;
@@ -224,13 +234,19 @@ describe("POST /api/split-bill/vendor-payout-finalization", () => {
       }
       return { data: null, error: { message: "row already finalized" } };
     });
+
     const responses = await Promise.all([
       handleVendorPayoutFinalizationPost(request(), database),
       handleVendorPayoutFinalizationPost(request(), database),
     ]);
-    expect(responses.every((response) => response.status === 200)).toBe(true);
+
+    expect(rpcCalls).toBe(2);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     const payloads = await Promise.all(responses.map((response) => response.json()));
     expect(payloads.every((payload) => payload.finalization.status === "completed")).toBe(true);
-    expect(rpcCalls).toBe(2);
+    expect(payloads.filter((payload) => payload.finalization.duplicate === false)).toHaveLength(1);
+    expect(payloads.filter((payload) => payload.finalization.duplicate === true)).toHaveLength(1);
+    expect(mocks.from).toHaveBeenCalledWith("split_bill_settlements");
+    expect(mocks.from).toHaveBeenCalledWith("split_bills");
   });
 });
