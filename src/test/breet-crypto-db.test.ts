@@ -109,7 +109,7 @@ describe("isolated Breet crypto database invariants", () => {
             provider_identifier: catalogue[0]!.identifier,
             provider_is_active: true,
           });
-          await expect(tx`select public.admin_sync_breet_crypto_assets('{"invalid":true}'::jsonb)`).rejects.toThrow(/forbidden/i);
+          await expect(tx`select public.admin_sync_breet_crypto_assets('{"invalid":true}'::jsonb)`).rejects.toThrow(/Invalid Breet asset catalogue/);
 
           const create = async (address: string, providerWalletId: string) =>
             (await tx`
