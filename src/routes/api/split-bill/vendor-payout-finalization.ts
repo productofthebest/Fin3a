@@ -155,7 +155,9 @@ export async function handleVendorPayoutFinalizationPost(
       { _settlement_id: settlement.id, _attempt_id: attempt.id },
     );
     if (finalizationError || !result || typeof result !== "object" || Array.isArray(result)
-      || (result as Record<string, unknown>)["status"] !== "completed") {
+      || (result as Record<string, unknown>)["status"] !== "completed"
+      || (result as Record<string, unknown>)["settlement_id"] !== settlement.id
+      || (result as Record<string, unknown>)["attempt_id"] !== attempt.id) {
       // Another request may have won the database row lock. Re-read both records
       // and accept only an exact match to this attempt's unique provider evidence.
       const [settlementAfter, billAfter] = await Promise.all([
