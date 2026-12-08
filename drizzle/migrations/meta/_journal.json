@@ -449,6 +449,13 @@
       "when": 1796651399000,
       "tag": "0063_ngn_split_bill_payout_preparation_least_privilege",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796720400000,
+      "tag": "0064_breet_crypto_asset_and_address_integrity",
+      "breakpoints": true
     }
   ]
 }
