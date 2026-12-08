@@ -7,6 +7,7 @@ on:
     branches:
       - feat/flutterwave-international-capabilities
       - feat/flutterwave-webhook-security
+      - audit/breet-schema-forward-migration
 
 permissions:
   contents: read
@@ -42,9 +43,11 @@ jobs:
           src/lib/fx-quotes.ts
           src/test/fx-quotes.test.ts
           src/test/flutterwave-db.test.ts
+          src/test/breet-crypto-db.test.ts
           src/components/withdrawal-workspace.tsx
           src/lib/withdrawal-options.ts
           src/lib/withdrawal-options.test.ts
+          src/test/breet-crypto-db.test.ts
           --rule 'prettier/prettier: off'
       - name: Check withdrawal file formatting
         run: >-
