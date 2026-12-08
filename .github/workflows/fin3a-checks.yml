@@ -47,11 +47,11 @@ jobs:
           src/components/withdrawal-workspace.tsx
           src/lib/withdrawal-options.ts
           src/lib/withdrawal-options.test.ts
-          src/test/breet-crypto-db.test.ts
           --rule 'prettier/prettier: off'
-      - name: Check withdrawal file formatting
+      - name: Check integration file formatting
         run: >-
           bunx prettier --check
+          src/test/breet-crypto-db.test.ts
           src/components/withdrawal-workspace.tsx
           src/lib/withdrawal-options.ts
           src/lib/withdrawal-options.test.ts
