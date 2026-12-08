@@ -20,6 +20,7 @@ DECLARE
   _asset_id text;
   _identity_rejected boolean := false;
   _legacy_asset_count integer;
+  _verification_amount_credited numeric;
 BEGIN
   -- The five pre-Breet production assets must retain their active setting.
   SELECT count(*) INTO _legacy_asset_count
@@ -127,6 +128,36 @@ BEGIN
   WHERE transaction_kind = 'trade' AND provider_id = _prefix || '-ordered-trade';
   IF NOT FOUND OR _transaction.last_event_type <> 'trade.completed' OR NOT _transaction.terminal THEN
     RAISE EXCEPTION 'Completed transaction state was not retained';
+  END IF;
+
+  -- Fetch Transaction By ID does not document amountCredited. Record the
+  -- independently returned amountReceived while leaving amount_credited null.
+  _result := public.record_breet_webhook_event(
+    _prefix || '-verify-completed', 'trade.completed', now(), _prefix || '-verified-trade',
+    '46.101.201.155'::inet,
+    jsonb_build_object('event','trade.completed','amountCredited',20.88)
+  );
+  IF _result->>'outcome' IS DISTINCT FROM 'applied' THEN
+    RAISE EXCEPTION 'Verification fixture completion event was not applied: %', _result;
+  END IF;
+  PERFORM public.record_breet_transaction_verification(
+    _prefix || '-verify-completed',
+    _prefix || '-verified-trade',
+    'provider_verified',
+    'completed',
+    true,
+    true,
+    'ngn',
+    NULL,
+    21.379427842514175,
+    '6DKYpZfd86BUDTjPe4E3JEGwnYW99KU3NDazk7BjpN8V',
+    '67063f653b4a1f6c7a60ec57'
+  );
+  SELECT amount_credited INTO _verification_amount_credited
+  FROM public.breet_transaction_verifications
+  WHERE event_id = _prefix || '-verify-completed';
+  IF NOT FOUND OR _verification_amount_credited IS NOT NULL THEN
+    RAISE EXCEPTION 'Undocumented Fetch Transaction By ID amountCredited was stored as provider evidence';
   END IF;
 
   -- The webhook evidence function must never create or alter wallet ledger rows.

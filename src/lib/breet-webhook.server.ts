@@ -29,25 +29,40 @@ export function breetWebhookReadiness() {
 }
 
 
-const providerAmountSchema = z.union([z.string(), z.number()])
-  .transform((value) => Number(value))
-  .pipe(z.number().finite().nonnegative())
-  .nullable()
-  .optional();
+// The Fetch Transaction By ID example documents amount and amountReceived.
+// amountCredited is a webhook field, not part of this lookup response.
+const providerAmountSchema = z.number().finite().nonnegative().nullable().optional();
 
 const providerTradeSchema = z.object({
   id: z.string().min(1).max(160),
-  status: z.string().max(80),
+  status: z.string().min(1).max(80),
   walletCredited: z.boolean(),
   passAMLCheck: z.boolean(),
-  currency: z.string().max(12).nullable().optional(),
-  amountCredited: providerAmountSchema,
+  amount: providerAmountSchema,
   amountReceived: providerAmountSchema,
+  currency: z.string().max(12).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
-  asset: z.string().max(40).nullable().optional(),
+  asset: z.string().max(120).nullable().optional(),
+  txHash: z.string().max(300).nullable().optional(),
 });
 
-async function verifyCompletedTrade(eventId: string, providerId: string): Promise<string> {
+function matchesWebhookIdentity(
+  webhookValue: unknown,
+  providerValue: string | null | undefined,
+  caseInsensitive = false,
+): boolean {
+  if (webhookValue === undefined) return true;
+  if (typeof webhookValue !== "string" || typeof providerValue !== "string") return false;
+  return caseInsensitive
+    ? webhookValue.toLowerCase() === providerValue.toLowerCase()
+    : webhookValue === providerValue;
+}
+
+async function verifyCompletedTrade(
+  eventId: string,
+  providerId: string,
+  webhookPayload: Record<string, unknown>,
+): Promise<string> {
   const appId = process.env["BREET_APP_ID"];
   const appSecret = process.env["BREET_APP_SECRET"];
   const environment = process.env["BREET_ENV"] === "production" ? "production" : "sandbox";
@@ -76,15 +91,24 @@ async function verifyCompletedTrade(eventId: string, providerId: string): Promis
       result = "invalid_response";
     } else {
       const trade = parsed.data;
-      result = trade.status === "completed" && trade.walletCredited && trade.passAMLCheck
-        ? "provider_verified"
-        : "provider_rejected";
+      // Webhook asset is a ticker; lookup asset is a Breet provider asset ID.
+      // They are different identifiers and must not be compared as if equivalent.
+      const identityMatches =
+        matchesWebhookIdentity(webhookPayload["destinationAddress"], trade.address) &&
+        matchesWebhookIdentity(webhookPayload["txHash"], trade.txHash) &&
+        matchesWebhookIdentity(webhookPayload["currency"], trade.currency, true);
+      result = !identityMatches
+        ? "invalid_response"
+        : trade.status === "completed" && trade.walletCredited && trade.passAMLCheck
+          ? "provider_verified"
+          : "provider_rejected";
       fields = {
         _provider_status: trade.status,
         _wallet_credited: trade.walletCredited,
         _pass_aml_check: trade.passAMLCheck,
         _currency: trade.currency ?? null,
-        _amount_credited: trade.amountCredited ?? null,
+        // The lookup has no documented amountCredited field. Do not substitute amount.
+        _amount_credited: null,
         _amount_received: trade.amountReceived ?? null,
         _destination_address: trade.address ?? null,
         _asset: trade.asset ?? null,
@@ -193,7 +217,7 @@ export async function handleBreetWebhook(request: Request): Promise<Response> {
   let verification: string | null = null;
   const stored = data as { status?: string; outcome?: string } | null;
   if (payload.event === "trade.completed" && payload.id && stored?.status === "stored" && stored.outcome === "applied") {
-    verification = await verifyCompletedTrade(payload.eventId, payload.id);
+    verification = await verifyCompletedTrade(payload.eventId, payload.id, payload as Record<string, unknown>);
   }
 
   // Stored, duplicate, stale and terminal-ignored deliveries all receive 2xx.
