@@ -124,8 +124,9 @@ function ActivityPage() {
     <AppShell>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Activity</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Wallet and financial history, newest first.</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-300">Fin3a Web3</p>
+          <h1 className="mt-1 font-display text-3xl font-bold tracking-tight sm:text-4xl">Activity</h1>
+          <p className="mt-1 text-sm text-muted-foreground">A unified timeline of fiat, transfers, bills and on-chain activity.</p>
         </div>
       </div>
 
@@ -164,7 +165,7 @@ function ActivityPage() {
         ) : null}
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="mt-4 overflow-hidden rounded-2xl border border-amber-300/15 bg-[#101010] shadow-[0_14px_40px_rgba(0,0,0,0.2)]">
         {error ? <div className="p-6"><p className="text-sm text-destructive">History could not be loaded.</p><Button variant="outline" size="sm" className="mt-3" onClick={() => queryClient.invalidateQueries({ queryKey: ["activity"] })}>Try again</Button></div> : isFetching && !transactions ? (
           <div className="space-y-2 p-4">
             {[0, 1, 2].map((i) => (
@@ -178,10 +179,10 @@ function ActivityPage() {
         ) : (
           <ul className="divide-y divide-border">
             {transactions.map((tx) => (
-              <li key={tx.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
+              <li key={tx.id} className="flex flex-wrap items-center gap-3 border-b border-white/5 px-4 py-3 transition-colors last:border-b-0 hover:bg-white/[0.025] sm:flex-nowrap">
                 <TransactionIcon kind={tx.kind} direction={tx.direction} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
+                  <p className="truncate text-sm font-semibold text-white">
                     {tx.title}
                   </p>
                   <p className="text-xs text-muted-foreground">
