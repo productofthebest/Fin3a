@@ -38,7 +38,9 @@ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE item jsonb; changed integer:=0; v_id text; v_identifier text; v_name text; v_symbol text; v_network text; v_min numeric; v_provider_active boolean; existing_id uuid;
 BEGIN
   PERFORM public.admin_require();
-  IF jsonb_typeof(_assets)<>'array' OR jsonb_array_length(_assets)>100 THEN RAISE EXCEPTION 'Invalid Breet asset catalogue'; END IF;
+  IF _assets IS NULL OR jsonb_typeof(_assets) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid Breet asset catalogue'; END IF;
+  IF jsonb_array_length(_assets)>100 THEN RAISE EXCEPTION 'Breet asset catalogue is too large'; END IF;
+  UPDATE public.crypto_assets SET provider_is_active=false WHERE provider_asset_id IS NOT NULL;
   FOR item IN SELECT value FROM jsonb_array_elements(_assets) LOOP
     IF jsonb_typeof(item)<>'object' OR jsonb_typeof(item->'id')<>'string' OR jsonb_typeof(item->'identifier')<>'string'
       OR jsonb_typeof(item->'name')<>'string' OR jsonb_typeof(item->'symbol')<>'string' OR jsonb_typeof(item->'network')<>'string'
