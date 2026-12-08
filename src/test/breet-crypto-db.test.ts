@@ -91,7 +91,9 @@ describe("isolated Breet crypto database invariants", () => {
           const synced = await tx.begin(async (adminTx) => {
             await adminTx`select set_config('request.jwt.claim.sub', ${adminId}, true)`;
             await adminTx.unsafe("SET LOCAL ROLE authenticated");
-            return adminTx`select public.admin_sync_breet_crypto_assets(${JSON.stringify(catalogue)}::jsonb) as changed`;
+            const result = await adminTx`select public.admin_sync_breet_crypto_assets(${JSON.stringify(catalogue)}::jsonb) as changed`;
+            await adminTx.unsafe("RESET ROLE");
+            return result;
           });
           expect(Number(synced[0]?.["changed"])).toBe(1);
           const syncedAsset = await tx`
