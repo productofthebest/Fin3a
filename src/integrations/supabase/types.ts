@@ -611,6 +611,7 @@ export type Database = {
           asset_id: string
           created_at: string
           id: string
+          provider_wallet_id: string | null
           status: string
           user_id: string
         }
@@ -619,6 +620,7 @@ export type Database = {
           asset_id: string
           created_at?: string
           id?: string
+          provider_wallet_id?: string | null
           status?: string
           user_id: string
         }
@@ -627,12 +629,48 @@ export type Database = {
           asset_id?: string
           created_at?: string
           id?: string
+          provider_wallet_id?: string | null
           status?: string
           user_id?: string
         }
         Relationships: [
           {
             foreignKeyName: "crypto_addresses_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crypto_address_history: {
+        Row: {
+          address: string
+          asset_id: string
+          id: string
+          provider_wallet_id: string
+          replaced_at: string
+          user_id: string
+        }
+        Insert: {
+          address: string
+          asset_id: string
+          id?: string
+          provider_wallet_id: string
+          replaced_at?: string
+          user_id: string
+        }
+        Update: {
+          address?: string
+          asset_id?: string
+          id?: string
+          provider_wallet_id?: string
+          replaced_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crypto_address_history_asset_id_fkey"
             columns: ["asset_id"]
             isOneToOne: false
             referencedRelation: "crypto_assets"
@@ -647,6 +685,9 @@ export type Database = {
           min_deposit: number | null
           name: string
           network: string
+          provider_asset_id: string | null
+          provider_identifier: string | null
+          provider_is_active: boolean
           symbol: string
         }
         Insert: {
@@ -655,6 +696,9 @@ export type Database = {
           min_deposit?: number | null
           name: string
           network: string
+          provider_asset_id?: string | null
+          provider_identifier?: string | null
+          provider_is_active?: boolean
           symbol: string
         }
         Update: {
@@ -663,6 +707,9 @@ export type Database = {
           min_deposit?: number | null
           name?: string
           network?: string
+          provider_asset_id?: string | null
+          provider_identifier?: string | null
+          provider_is_active?: boolean
           symbol?: string
         }
         Relationships: []
@@ -2774,6 +2821,16 @@ export type Database = {
           fin3a_id: string
           user_id: string
         }[]
+      }
+      admin_sync_breet_crypto_assets: { Args: { _assets: Json }; Returns: number }
+      admin_set_crypto_asset_active: { Args: { _active: boolean; _asset_id: string }; Returns: undefined }
+      create_crypto_address: {
+        Args: { _address: string; _asset_id: string; _provider_wallet_id: string; _user_id: string }
+        Returns: Json
+      }
+      sync_breet_crypto_address: {
+        Args: { _asset_id: string; _provider_wallet_id: string; _user_id: string; _verified_address: string }
+        Returns: Json
       }
       transfer_internal: {
         Args: {
