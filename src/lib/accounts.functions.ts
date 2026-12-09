@@ -76,7 +76,7 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
     const { data: fx, error: fxError } = await context.supabase.from("fx_settings").select("ngn_per_usd, updated_at").eq("id", true).maybeSingle();
     if (fxError) throw new Error("Swap quote is unavailable.");
     const rate = Number(fx?.ngn_per_usd);
-    if (!Number.isFinite(rate) || rate <= 0) throw new Error("A verified NGN/USD rate is unavailable.");
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error("A configured NGN/USD rate is unavailable.");
     const { data: schedule, error: feeError } = await context.supabase.rpc("current_fee_schedule");
     if (feeError || !Array.isArray(schedule)) throw new Error("Swap fee configuration is unavailable.");
     const service = data.fromCurrency === "NGN" ? "ngn_to_usd" : "usd_to_ngn";
@@ -87,7 +87,7 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
     const feeQuote = calculateCustomerPaysQuote({ service, amount: data.amount, currency: data.fromCurrency, usdValue }, [setting]);
     const destinationAmount = data.fromCurrency === "NGN" ? Math.round((amount / rate) * 100) / 100 : Math.round((amount * rate) * 100) / 100;
     if (!Number.isFinite(destinationAmount) || destinationAmount <= 0) throw new Error("Amount is too small to convert.");
-    return { available: false as const, reason: "provider_quote_and_fee_snapshot_not_yet_supported", fromCurrency: data.fromCurrency, toCurrency: data.fromCurrency === "NGN" ? "USD" : "NGN", sourceAmount: data.amount, sourceFee: feeQuote.fin3aMarkup, totalSourceDebit: feeQuote.customerDebit, destinationAmount: destinationAmount.toFixed(2), rate: rate.toString(), rateUpdatedAt: fx?.updated_at ?? null, feeVersionId: feeQuote.feeVersionId, feeRateBps: feeQuote.fin3aMarkupRateBps };
+    return { available: false as const, indicativeOnly: true as const, reason: "provider_quote_and_fee_snapshot_not_yet_supported", fromCurrency: data.fromCurrency, toCurrency: data.fromCurrency === "NGN" ? "USD" : "NGN", sourceAmount: data.amount, sourceFee: feeQuote.fin3aMarkup, totalSourceDebit: feeQuote.customerDebit, destinationAmount: destinationAmount.toFixed(2), rate: rate.toString(), rateUpdatedAt: fx?.updated_at ?? null, feeVersionId: feeQuote.feeVersionId, feeRateBps: feeQuote.fin3aMarkupRateBps };
   });
 
 /** Legacy direct swap is blocked until quote-bound fee snapshots and atomic dual-ledger posting exist. */
