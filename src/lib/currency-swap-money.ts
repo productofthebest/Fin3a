@@ -4,7 +4,7 @@ const RATE_PRECISION = 8;
 const RATE_SCALE = 10n ** BigInt(RATE_PRECISION);
 
 function rateUnits(rate: string): bigint {
-  if (!/^\\d+(?:\\.\\d{1,8})?$/.test(rate)) throw new Error("Invalid exchange rate");
+  if (!/^\d+(?:\.\d{1,8})?$/.test(rate)) throw new Error("Invalid exchange rate");
   const [whole, fraction = ""] = rate.split(".");
   const units = BigInt(whole) * RATE_SCALE + BigInt(fraction.padEnd(RATE_PRECISION, "0"));
   if (units <= 0n) throw new Error("Invalid exchange rate");
