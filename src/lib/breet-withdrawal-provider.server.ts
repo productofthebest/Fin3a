@@ -6,8 +6,6 @@ import {
   type BreetStablecoinToken,
 } from "./breet-withdrawal-contract";
 
-type BreetEnvironment = "sandbox" | "production";
-
 function providerConfig() {
   const appId = process.env["BREET_APP_ID"];
   const appSecret = process.env["BREET_APP_SECRET"];
