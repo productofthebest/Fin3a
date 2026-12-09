@@ -85,6 +85,83 @@ describe("Breet stablecoin withdrawal contracts", () => {
     }).success).toBe(true);
   });
 
+  it("accepts USDC on the documented Polygon network", () => {
+    expect(breetStablecoinWithdrawalRequestSchema.safeParse({
+      amount: 10,
+      pin: "1234",
+      walletAddress: "0x1234567890123456789012345678901234567890",
+      token: "USDC",
+      network: "POLYGON",
+      externalId: "F3C-12345678-1234-1234-1234-123456789012",
+    }).success).toBe(true);
+  });
+
+  it("rejects USDC on TRC20 because Breet documents TRC20 for USDT only", () => {
+    expect(breetStablecoinWithdrawalRequestSchema.safeParse({
+      amount: 10,
+      pin: "1234",
+      walletAddress: "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+      token: "USDC",
+      network: "TRC20",
+      externalId: "F3C-12345678-1234-1234-1234-123456789012",
+    }).success).toBe(false);
+  });
+
+  it("validates fee-bearer and distinct amounts from a completed webhook", () => {
+    const result = breetWithdrawalWebhookSchema.safeParse({
+      id: "withdrawal-2",
+      event: "withdrawal.completed",
+      eventId: "event-2",
+      eventTime: "2026-01-15T13:35:15.967Z",
+      amount: 10.1,
+      originalAmount: 10,
+      payoutAmount: 10,
+      currency: "usd",
+      status: "completed",
+      reference: "withdrawal-2",
+      externalId: "F3C-12345678-1234-1234-1234-123456789012",
+      fee: 0.1,
+      cryptoAmount: 9.9,
+      feeCrypto: 0.1,
+      txHash: "0x123abcdef",
+      meta: {
+        walletAddress: "0x1234567890123456789012345678901234567890",
+        network: "BASE",
+        token: "USDC",
+        type: "address",
+        feeBearer: "business",
+      },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.amount).toBe(10.1);
+      expect(result.data.originalAmount).toBe(10);
+      expect(result.data.payoutAmount).toBe(10);
+      expect(result.data.meta.feeBearer).toBe("business");
+    }
+  });
+
+  it("rejects a webhook when event and status disagree", () => {
+    expect(breetWithdrawalWebhookSchema.safeParse({
+      id: "withdrawal-3",
+      event: "withdrawal.completed",
+      eventId: "event-3",
+      eventTime: "2026-01-15T13:35:15.967Z",
+      amount: 10,
+      originalAmount: 10,
+      currency: "usd",
+      status: "pending",
+      reference: "withdrawal-3",
+      fee: 0,
+      meta: {
+        walletAddress: "0x1234567890123456789012345678901234567890",
+        network: "BASE",
+        token: "USDC",
+        type: "address",
+      },
+    }).success).toBe(false);
+  });
+
   it("rejects an unrecognised terminal status rather than guessing", () => {
     const result = breetWithdrawalWebhookSchema.safeParse({
       id: "withdrawal-1",
