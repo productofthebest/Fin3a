@@ -50,7 +50,7 @@ type WithdrawalRow = {
 export const createBreetStablecoinWithdrawal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(input => createInput.parse(input))
-  .handler(async ({ data }) => {
+  .handler(async () => {
     if (!featureEnabled() || !BREET_TREASURY_RESERVATION_READY) {
       return {
         status: "disabled" as const,
