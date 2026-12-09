@@ -379,6 +379,13 @@
       "when": 1796815001000,
       "tag": "0053_fin3a_customer_pays_fee_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796815002000,
+      "tag": "0054_legacy_currency_swap_rpc_lockdown",
+      "breakpoints": true
     }
   ]
 }
