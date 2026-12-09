@@ -12,7 +12,7 @@ function providerConfig() {
   const appId = process.env["BREET_APP_ID"];
   const appSecret = process.env["BREET_APP_SECRET"];
   const pin = process.env["BREET_WITHDRAWAL_PIN"];
-  const environment: BreetEnvironment = process.env["BREET_ENV"] === "production" ? "production" : "sandbox";
+  const environment = process.env["BREET_ENV"];
 
   if (!appId || !appSecret || !pin) {
     throw new Error("Breet withdrawal credentials are not configured on the server.");
