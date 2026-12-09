@@ -79,8 +79,9 @@ export function calculateCustomerPaysQuote(
 
   const markupSetting = settings.find(setting => setting.service === input.service);
   if (!markupSetting) throw new Error("Fee configuration unavailable");
-  const markupBps = usdValue >= minorUnits(String(markupSetting.threshold_usd))
-    ? markupSetting.high_rate_bps : markupSetting.rate_bps;
+  const markupBps = input.service === "ngn_withdrawal" ? 0
+    : usdValue >= minorUnits(String(markupSetting.threshold_usd))
+      ? markupSetting.high_rate_bps : markupSetting.rate_bps;
   if (!Number.isInteger(markupBps) || markupBps < 0 || markupBps > 10000) {
     throw new Error("Invalid Fin3a markup configuration");
   }
