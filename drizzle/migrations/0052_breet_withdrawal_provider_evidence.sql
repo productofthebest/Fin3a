@@ -6,7 +6,9 @@
 -- USDT: ERC20, BSC, SOL, TRC20, TON
 -- USDC: ERC20, BSC, SOL, BASE, POLYGON
 ALTER TABLE public.breet_stablecoin_withdrawals
-  DROP CONSTRAINT IF EXISTS breet_stablecoin_withdrawals_check;\nALTER TABLE public.breet_stablecoin_withdrawals\n  DROP CONSTRAINT IF EXISTS breet_stablecoin_withdrawals_check1;
+  DROP CONSTRAINT IF EXISTS breet_stablecoin_withdrawals_check;
+ALTER TABLE public.breet_stablecoin_withdrawals
+  DROP CONSTRAINT IF EXISTS breet_stablecoin_withdrawals_check1;
 
 ALTER TABLE public.breet_stablecoin_withdrawals
   ADD CONSTRAINT breet_stablecoin_withdrawal_network_token_check
