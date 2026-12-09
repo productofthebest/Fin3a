@@ -29,6 +29,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           amount: number
@@ -74,6 +75,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           currency: string
@@ -97,6 +99,7 @@ export type Database = {
           verification: string
           verification_note: string | null
         }
+        ComputedFields: never
         Insert: {
           status?: string
           updated_at?: string
@@ -120,15 +123,16 @@ export type Database = {
           action: string
           admin_id: string
           created_at: string
-          detail: Json
+          detail: NonNullable<Json>
           id: string
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           admin_id: string
           created_at?: string
-          detail?: Json
+          detail?: NonNullable<Json>
           id?: string
           target_user_id?: string | null
         }
@@ -136,7 +140,7 @@ export type Database = {
           action?: string
           admin_id?: string
           created_at?: string
-          detail?: Json
+          detail?: NonNullable<Json>
           id?: string
           target_user_id?: string | null
         }
@@ -154,6 +158,7 @@ export type Database = {
           status: string
           web_reserved_usd: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           est_cost_usd?: number | null
@@ -187,6 +192,7 @@ export type Database = {
           source_note: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cached_input_per_mtok?: number | null
           input_per_mtok: number
@@ -218,6 +224,7 @@ export type Database = {
           user_monthly_scans: number
           warn_percent: number
         }
+        ComputedFields: never
         Insert: {
           ai_enabled?: boolean
           daily_budget_usd?: number | null
@@ -251,6 +258,7 @@ export type Database = {
           user_id: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           bucket: string
           used?: number
@@ -284,6 +292,7 @@ export type Database = {
           web_cost_usd: number | null
           web_reserved_usd: number
         }
+        ComputedFields: never
         Insert: {
           cached_input_tokens?: number | null
           created_at?: string
@@ -332,6 +341,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           blocked?: boolean
           daily_requests?: number | null
@@ -368,6 +378,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -429,6 +440,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           amount: number
@@ -486,6 +498,164 @@ export type Database = {
           },
         ]
       }
+      breet_provider_events: {
+        Row: {
+          amount: number | null
+          currency: string | null
+          event_key: string
+          event_time: string | null
+          fee: number | null
+          id: string
+          outcome: string
+          provider_status: string
+          provider_withdrawal_id: string | null
+          source: string
+          tx_hash: string | null
+          verified_at: string
+          withdrawal_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          currency?: string | null
+          event_key: string
+          event_time?: string | null
+          fee?: number | null
+          id?: string
+          outcome: string
+          provider_status: string
+          provider_withdrawal_id?: string | null
+          source: string
+          tx_hash?: string | null
+          verified_at?: string
+          withdrawal_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          currency?: string | null
+          event_key?: string
+          event_time?: string | null
+          fee?: number | null
+          id?: string
+          outcome?: string
+          provider_status?: string
+          provider_withdrawal_id?: string | null
+          source?: string
+          tx_hash?: string | null
+          verified_at?: string
+          withdrawal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "breet_provider_events_withdrawal_id_fkey"
+            columns: ["withdrawal_id"]
+            isOneToOne: false
+            referencedRelation: "breet_stablecoin_withdrawals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      breet_stablecoin_withdrawals: {
+        Row: {
+          account_id: string
+          amount_minor: number
+          created_at: string
+          environment: string
+          external_id: string
+          fee_minor: number
+          fee_rate_bps: number
+          fee_version_id: string | null
+          id: string
+          idempotency_key: string
+          last_event_time: string | null
+          ledger_id: string
+          network: string
+          payout_minor: number
+          provider_fee: number | null
+          provider_withdrawal_id: string | null
+          review_reason: string | null
+          status: string
+          token: string
+          tx_hash: string | null
+          updated_at: string
+          user_id: string
+          wallet_address: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount_minor: number
+          created_at?: string
+          environment: string
+          external_id: string
+          fee_minor: number
+          fee_rate_bps: number
+          fee_version_id?: string | null
+          id?: string
+          idempotency_key: string
+          last_event_time?: string | null
+          ledger_id: string
+          network: string
+          payout_minor: number
+          provider_fee?: number | null
+          provider_withdrawal_id?: string | null
+          review_reason?: string | null
+          status?: string
+          token: string
+          tx_hash?: string | null
+          updated_at?: string
+          user_id: string
+          wallet_address: string
+        }
+        Update: {
+          account_id?: string
+          amount_minor?: number
+          created_at?: string
+          environment?: string
+          external_id?: string
+          fee_minor?: number
+          fee_rate_bps?: number
+          fee_version_id?: string | null
+          id?: string
+          idempotency_key?: string
+          last_event_time?: string | null
+          ledger_id?: string
+          network?: string
+          payout_minor?: number
+          provider_fee?: number | null
+          provider_withdrawal_id?: string | null
+          review_reason?: string | null
+          status?: string
+          token?: string
+          tx_hash?: string | null
+          updated_at?: string
+          user_id?: string
+          wallet_address?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "breet_stablecoin_withdrawals_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "breet_stablecoin_withdrawals_fee_version_id_fkey"
+            columns: ["fee_version_id"]
+            isOneToOne: false
+            referencedRelation: "fee_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "breet_stablecoin_withdrawals_ledger_id_fkey"
+            columns: ["ledger_id"]
+            isOneToOne: false
+            referencedRelation: "account_ledger"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string
@@ -495,6 +665,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           icon?: string
@@ -518,16 +689,17 @@ export type Database = {
           created_at: string
           id: string
           message_id: string
-          parts: Json
+          parts: NonNullable<Json>
           role: string
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           message_id: string
-          parts?: Json
+          parts?: NonNullable<Json>
           role: string
           thread_id: string
           user_id: string
@@ -536,7 +708,7 @@ export type Database = {
           created_at?: string
           id?: string
           message_id?: string
-          parts?: Json
+          parts?: NonNullable<Json>
           role?: string
           thread_id?: string
           user_id?: string
@@ -559,6 +731,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -585,6 +758,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           as_of: string
@@ -614,6 +788,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           asset_id: string
@@ -649,6 +824,7 @@ export type Database = {
           network: string
           symbol: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           id?: string
@@ -681,6 +857,7 @@ export type Database = {
           to_currency: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           destination_amount: number
@@ -727,6 +904,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doc_type?: string
@@ -776,6 +954,7 @@ export type Database = {
           service: string
           threshold_usd: number
         }
+        ComputedFields: never
         Insert: {
           change_key: string
           changed_by: string
@@ -823,6 +1002,7 @@ export type Database = {
           settled: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -862,6 +1042,7 @@ export type Database = {
           target_date: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contribution_amount?: number
           created_at?: string
@@ -901,6 +1082,7 @@ export type Database = {
           tx_ref: string
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           currency?: string | null
@@ -947,6 +1129,7 @@ export type Database = {
           review_state: string
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           provider_created_at?: string | null
@@ -993,6 +1176,7 @@ export type Database = {
           request_id: string | null
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           currency?: string | null
@@ -1036,6 +1220,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           ngn_per_usd?: number
@@ -1060,6 +1245,7 @@ export type Database = {
           occurred_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1100,6 +1286,7 @@ export type Database = {
           status: string
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1140,6 +1327,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           country: string
@@ -1204,6 +1392,7 @@ export type Database = {
           verified_at: string
           verified_by: string
         }
+        ComputedFields: never
         Insert: {
           country: string
           currency: string
@@ -1248,6 +1437,7 @@ export type Database = {
           provider_transfer_id: string
           withdrawal_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_minor: number
           created_at?: string
@@ -1287,6 +1477,7 @@ export type Database = {
           user_id: string
           withdrawal_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           amount_minor: number
@@ -1328,7 +1519,7 @@ export type Database = {
         Row: {
           account_id: string
           amount_minor: number
-          beneficiary: Json
+          beneficiary: NonNullable<Json>
           created_at: string
           currency: string
           exponent: number
@@ -1344,10 +1535,11 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           amount_minor: number
-          beneficiary: Json
+          beneficiary: NonNullable<Json>
           created_at?: string
           currency: string
           exponent: number
@@ -1366,7 +1558,7 @@ export type Database = {
         Update: {
           account_id?: string
           amount_minor?: number
-          beneficiary?: Json
+          beneficiary?: NonNullable<Json>
           created_at?: string
           currency?: string
           exponent?: number
@@ -1408,6 +1600,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
@@ -1464,6 +1657,7 @@ export type Database = {
           verified_currency: string | null
           verified_merchant_fee: number | null
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           account_number: string
@@ -1567,6 +1761,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           account_name: string
@@ -1663,6 +1858,7 @@ export type Database = {
           verified_network_charge: number | null
           verified_provider_charge: number | null
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           asset?: string | null
@@ -1755,6 +1951,7 @@ export type Database = {
           user_id: string
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           phone: string
           user_id: string
@@ -1780,6 +1977,7 @@ export type Database = {
           purpose: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash: string
@@ -1820,6 +2018,7 @@ export type Database = {
           status: string
           transfer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           created_at?: string
@@ -1857,6 +2056,7 @@ export type Database = {
           request_id: string | null
           scanner_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           detail?: string | null
@@ -1882,6 +2082,7 @@ export type Database = {
           user_id: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           bucket: string
           used?: number
@@ -1910,6 +2111,7 @@ export type Database = {
           notes: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount: number
@@ -1961,6 +2163,7 @@ export type Database = {
           snapshot_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_kind: string
@@ -2021,6 +2224,7 @@ export type Database = {
           spending_change: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance_id: string
           budget?: number | null
@@ -2065,6 +2269,7 @@ export type Database = {
           transfer_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           bill_id: string
@@ -2121,6 +2326,7 @@ export type Database = {
           total_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           creator_id: string
@@ -2172,6 +2378,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           category_hint?: string | null
@@ -2261,6 +2468,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category_id?: string | null
@@ -2331,6 +2539,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2358,6 +2567,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           country?: string
           created_at?: string
@@ -2422,7 +2632,7 @@ export type Database = {
         Args: { _limit: number; _offset: number; _search: string }
         Returns: Json
       }
-      admin_qr_overview: { Args: never; Returns: Json }
+      admin_qr_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_request_adjustment: {
         Args: {
           _amount: number
@@ -2433,7 +2643,7 @@ export type Database = {
         }
         Returns: string
       }
-      admin_require: { Args: never; Returns: undefined }
+      admin_require: { Args: Record<PropertyKey, never>; Returns: undefined }
       admin_review_international_reversal: {
         Args: {
           _confirmed_return_minor: number
@@ -2451,13 +2661,13 @@ export type Database = {
         Args: { _note: string; _user_id: string; _verification: string }
         Returns: undefined
       }
-      admin_split_overview: { Args: never; Returns: Json }
+      admin_split_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_update_profile: {
         Args: { _display_name: string; _reason: string; _user_id: string }
         Returns: undefined
       }
       admin_user_activity: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           email: string
@@ -2476,7 +2686,7 @@ export type Database = {
         }[]
       }
       admin_user_detail: { Args: { _user_id: string }; Returns: Json }
-      admin_user_stats: { Args: never; Returns: Json }
+      admin_user_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_verify_international_route: {
         Args: {
           _country: string
@@ -2494,7 +2704,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      ai_admin_overview: { Args: never; Returns: Json }
+      ai_admin_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       ai_admin_set_price: {
         Args: {
           _cached: number
@@ -2567,6 +2777,24 @@ export type Database = {
         Args: { _guest: boolean; _id: string }
         Returns: boolean
       }
+      apply_breet_withdrawal_evidence: {
+        Args: {
+          _amount: number
+          _currency: string
+          _event_key: string
+          _event_time: string
+          _external_id: string
+          _fee: number
+          _network: string
+          _provider_id: string
+          _provider_status: string
+          _source: string
+          _token: string
+          _tx_hash: string
+          _wallet_address: string
+        }
+        Returns: Json
+      }
       apply_flw_international_deposit: {
         Args: {
           _amount: number
@@ -2594,6 +2822,10 @@ export type Database = {
         }
         Returns: Json
       }
+      breet_payouts_live_enabled: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       consume_ai_quota: {
         Args: { _bucket: string; _limit: number; _window_seconds: number }
         Returns: boolean
@@ -2615,7 +2847,7 @@ export type Database = {
         Args: { _amount_paid: number; _provider_tx_id: string; _tx_ref: string }
         Returns: Json
       }
-      current_fee_schedule: { Args: never; Returns: Json }
+      current_fee_schedule: { Args: Record<PropertyKey, never>; Returns: Json }
       execute_currency_swap: {
         Args: {
           _amount: number
@@ -2685,7 +2917,10 @@ export type Database = {
         Args: { p_document_id: string }
         Returns: number
       }
-      international_payouts_live_enabled: { Args: never; Returns: boolean }
+      international_payouts_live_enabled: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_split_participant: {
         Args: { _bill_id: string; _user_id: string }
         Returns: boolean
@@ -2701,6 +2936,15 @@ export type Database = {
           fin3a_id: string
           user_id: string
         }[]
+      }
+      mark_breet_withdrawal_submission: {
+        Args: {
+          _external_id: string
+          _outcome: string
+          _provider_id: string
+          _reason: string
+        }
+        Returns: Json
       }
       pay_qr_request: {
         Args: { _amount: number; _idempotency_key: string; _request_id: string }
@@ -2737,6 +2981,18 @@ export type Database = {
           _idempotency_key: string
           _item_code: string
           _user_id: string
+        }
+        Returns: Json
+      }
+      reserve_breet_withdrawal: {
+        Args: {
+          _amount_minor: number
+          _environment: string
+          _idempotency_key: string
+          _network: string
+          _token: string
+          _user_id: string
+          _wallet_address: string
         }
         Returns: Json
       }
