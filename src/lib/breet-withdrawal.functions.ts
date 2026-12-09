@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { minorUnits, decimalUnits } from "./transaction-fees";
-import { BREET_STABLECOIN_NETWORKS, breetStablecoinTokenSchema } from "./breet-withdrawal-contract";
+import { BREET_STABLECOIN_NETWORKS, breetStablecoinTokenSchema } from "./breet-withdrawal-contract";\nimport { reconcileBreetWithdrawal } from "./breet-withdrawal-reconciliation";
 
 const createInput = z.object({
   idempotencyKey: z.string().uuid(),
@@ -132,17 +132,11 @@ export const getMyBreetStablecoinWithdrawalStatus = createServerFn({ method: "GE
     // Read-only verification endpoint. Financial finalization remains blocked
     // until the database evidence function is upgraded to reconcile Breet's
     // originalAmount, amount, payoutAmount and meta.feeBearer independently.
-    const matches = evidence.externalId === row.external_id
-      && evidence.meta.walletAddress === row.wallet_address
-      && evidence.meta.token === row.token
-      && evidence.meta.network === row.network
-      && minorUnits(evidence.originalAmount.toFixed(2)) === BigInt(row.payout_minor);
-    return {
-      status: matches ? evidence.status : "review_required",
-      reference: row.external_id,
-      amount: decimalUnits(BigInt(row.payout_minor)),
-      providerStatus: evidence.status,
-      verified: matches,
-      finalization: "disabled" as const,
-    };
-  });
+    const reconciliation = reconcileBreetWithdrawal(evidence, {
+      externalId: row.external_id,
+      requestedAmountMinor: BigInt(row.payout_minor),
+      walletAddress: row.wallet_address,
+      token: row.token,
+      network: row.network,
+    });
+
