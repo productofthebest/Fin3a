@@ -92,4 +92,12 @@ describe("summarizeAccountActivity", () => {
     expect(s.NGN.pendingCount).toBe(1);
     expect(s.USD.totalEntries).toBe(0);
   });
+
+  it("includes completed bill payments in the monthly summary without changing their debit treatment", () => {
+    const s = summarizeAccountActivity([
+      { kind: "bill_payment", status: "completed", amount: 1250, currency: "NGN", created_at: "2026-11-02T10:00:00Z" },
+    ], "2026-11-03");
+    expect(s.NGN.thisMonth.bill_payment).toEqual({ count: 1, completedTotal: 1250 });
+    expect(s.NGN.balance.available).toBe(-1250);
+  });
 });
