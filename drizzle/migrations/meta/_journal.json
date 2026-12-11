@@ -365,6 +365,27 @@
       "when": 1796814051018,
       "tag": "0051_breet_stablecoin_withdrawals",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796815000000,
+      "tag": "0052_breet_withdrawal_provider_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796815001000,
+      "tag": "0053_fin3a_customer_pays_fee_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796815002000,
+      "tag": "0054_legacy_currency_swap_rpc_lockdown",
+      "breakpoints": true
     }
   ]
 }

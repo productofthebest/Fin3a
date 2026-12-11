@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { calculateCustomerPaysQuote, type FeeSetting } from "./transaction-fees";
+import { convertNgnUsdPrincipal } from "./currency-swap-money";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { collectPages } from "./pagination";
 import { accountCurrencies, selectCountryAccounts } from "./country-currency";
@@ -61,34 +63,59 @@ export const getAccountsOverview = createServerFn({ method: "GET" })
     };
   });
 
-/** NGN↔USD swap: executed atomically in the database from the owner-set rate. */
+/** Read-only NGN↔USD fee preview; it never authorizes a ledger movement. */
+export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { fromCurrency: AccountCurrency; amount: string }) => {
+    if (!ACCOUNT_CURRENCIES.includes(input.fromCurrency)) throw new Error("Unsupported currency");
+    if (!/^\d+(\.\d{1,2})?$/.test(input.amount)) throw new Error("Enter a valid amount");
+    const [whole] = input.amount.split(".");
+    if (whole.length > 10 || /^0+(?:\.0{1,2})?$/.test(input.amount)) throw new Error("Enter a valid amount");
+    if (input.fromCurrency !== "NGN" && input.fromCurrency !== "USD") throw new Error("Unsupported currency");
+    return input;
+  })
+  .handler(async ({ data, context }) => {
+    const { data: fx, error: fxError } = await context.supabase.from("fx_settings").select("ngn_per_usd, updated_at").eq("id", true).maybeSingle();
+    if (fxError) throw new Error("Swap quote is unavailable.");
+    const rate = fx?.ngn_per_usd == null ? "" : String(fx.ngn_per_usd);
+    if (!rate || !/^\d+(?:\.\d{1,8})?$/.test(rate) || /^0+(?:\.0+)?$/.test(rate)) {
+      throw new Error("A configured NGN/USD rate is unavailable.");
+    }
+    const { data: schedule, error: feeError } = await context.supabase.rpc("current_fee_schedule");
+    if (feeError || !Array.isArray(schedule)) throw new Error("Swap fee configuration is unavailable.");
+    const service = data.fromCurrency === "NGN" ? "ngn_to_usd" : "usd_to_ngn";
+    const setting = schedule.find((item: { service?: string }) => item.service === service) as FeeSetting | undefined;
+    if (!setting) throw new Error("Swap fee configuration is unavailable.");
+    const conversion = convertNgnUsdPrincipal(data.amount, rate, data.fromCurrency);
+    const feeQuote = calculateCustomerPaysQuote({
+      service, amount: data.amount, currency: data.fromCurrency, usdValue: conversion.usdValue,
+    }, [setting]);
+    return {
+      available: false as const,
+      indicativeOnly: true as const,
+      reason: "verified_executable_fx_source_and_quote_confirmation_not_yet_supported",
+      fromCurrency: data.fromCurrency,
+      toCurrency: data.fromCurrency === "NGN" ? "USD" : "NGN",
+      sourceAmount: data.amount,
+      principal: feeQuote.principal,
+      fin3aMarkup: feeQuote.fin3aMarkup,
+      providerFee: feeQuote.providerFee,
+      totalSourceDebit: feeQuote.customerDebit,
+      destinationAmount: conversion.destinationAmount,
+      recipientAmount: conversion.destinationAmount,
+      rate,
+      rateSource: "owner_managed_indicative",
+      rateUpdatedAt: fx?.updated_at ?? null,
+      feeVersionId: feeQuote.feeVersionId,
+      feeRateBps: feeQuote.fin3aMarkupRateBps,
+    };
+  });
+
+/** Legacy direct swap is blocked until quote-bound fee snapshots and atomic dual-ledger posting exist. */
 export const executeSwap = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { fromCurrency: AccountCurrency; amount: number }) => input)
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    if (!ACCOUNT_CURRENCIES.includes(data.fromCurrency)) throw new Error("Unsupported currency");
-    const amount = Number(data.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("Enter a valid amount");
-
-    const { data: allowed, error: limitErr } = await supabase.rpc("consume_rate_limit", {
-      _bucket: "swap",
-      _limit: 10,
-      _window_seconds: 3600,
-    });
-    if (limitErr) throw new Error(limitErr.message);
-    if (allowed === false) throw new Error("Too many swaps. Try again in a little while.");
-
-    const { data: result, error } = await supabase.rpc("execute_currency_swap", {
-      _user_id: userId,
-      _from_currency: data.fromCurrency,
-      _amount: amount,
-      _idempotency_key: crypto.randomUUID(),
-      _reference: "Currency swap",
-    });
-    if (error) throw new Error(error.message);
-    const outcome = (result ?? {}) as { status?: string; reason?: string; destination_amount?: number; rate?: number };
-    if (outcome.status !== "completed") throw new Error(outcome.reason ?? "Swap failed");
-    return { destinationAmount: Number(outcome.destination_amount ?? 0), rate: Number(outcome.rate ?? 0) };
+  .handler(async () => {
+    throw new Error("Currency swaps are temporarily unavailable while fee-bound quote confirmation is being implemented.");
   });
 

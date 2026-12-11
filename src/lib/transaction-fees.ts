@@ -1,7 +1,7 @@
-export const FEE_SERVICES = ["crypto_deposit", "crypto_withdrawal", "crypto_swap", "ngn_withdrawal", "ngn_deposit"] as const;
+export const FEE_SERVICES = ["crypto_deposit", "crypto_withdrawal", "crypto_swap", "ngn_withdrawal", "ngn_deposit", "crypto_to_ngn", "crypto_to_usd", "ngn_to_usd", "usd_to_ngn", "ngn_to_ghs", "stablecoin_withdrawal"] as const;
 export type FeeService = typeof FEE_SERVICES[number];
 export interface FeeSetting { service: FeeService; id: string | null; rate_bps: number; high_rate_bps: number; threshold_usd: number; flat_ngn: number; created_at: string | null }
-export const SERVICE_LABELS: Record<string, string> = { crypto_withdrawal: "USD withdrawals", crypto_swap: "Swaps", ngn_withdrawal: "NGN withdrawals & bank transfers", ngn_deposit: "NGN bank top-ups", crypto_deposit: "Crypto deposit conversion", bill_payment: "Bill commissions" };
+export const SERVICE_LABELS: Record<string, string> = { crypto_withdrawal: "Legacy USD withdrawals", crypto_swap: "Legacy swaps", ngn_withdrawal: "NGN bank withdrawals", ngn_deposit: "NGN bank top-ups", crypto_deposit: "Crypto deposits", crypto_to_ngn: "Crypto → NGN conversion", crypto_to_usd: "Crypto → USD conversion", ngn_to_usd: "NGN → USD conversion", usd_to_ngn: "USD → NGN conversion", ngn_to_ghs: "NGN → GHS conversion", stablecoin_withdrawal: "USDT/USDC withdrawals", bill_payment: "Bill commissions" };
 
 /** Exact nonnegative decimal parsing; never silently round a provider quote. */
 export function minorUnits(value: string, precision = 2): bigint {
@@ -49,4 +49,89 @@ export function calculateFee(input: { service: string; asset?: string; currency:
 const SINGLE_CURRENCY: Record<string, "NGN" | "USD"> = { ngn_withdrawal: "NGN", ngn_deposit: "NGN", crypto_withdrawal: "USD" };
 export function servicesForCurrency(currency: string): [string, string][] {
   return Object.entries(SERVICE_LABELS).filter(([key]) => !SINGLE_CURRENCY[key] || SINGLE_CURRENCY[key] === currency);
+}
+
+
+export type Fin3aPricedService =
+  | "crypto_to_ngn" | "crypto_to_usd" | "ngn_to_usd"
+  | "usd_to_ngn" | "ngn_to_ghs" | "stablecoin_withdrawal" | "ngn_withdrawal";
+
+export type Fin3aFeeQuoteInput = {
+  service: Fin3aPricedService;
+  amount: string;
+  currency: "NGN" | "USD";
+  usdValue: string;
+  asset?: "USDT" | "USDC";
+  network?: string;
+  /** Exact provider fee from a verified provider quote, when available. */
+  providerCharge?: string;
+};
+
+/** Customer-pays quote. Amount is the requested principal; provider and Fin3a
+ * charges are added to the customer's debit and recorded separately. */
+export function calculateCustomerPaysQuote(
+  input: Fin3aFeeQuoteInput,
+  settings: readonly FeeSetting[],
+) {
+  const principal = minorUnits(input.amount);
+  const usdValue = minorUnits(input.usdValue);
+  if (principal <= 0n || usdValue <= 0n) throw new Error("A positive amount and verified USD valuation are required");
+
+  const markupSetting = settings.find(setting => setting.service === input.service);
+  if (!markupSetting) throw new Error("Fee configuration unavailable");
+  const markupBps = input.service === "ngn_withdrawal" ? 0
+    : usdValue >= minorUnits(String(markupSetting.threshold_usd))
+      ? markupSetting.high_rate_bps : markupSetting.rate_bps;
+  if (!Number.isInteger(markupBps) || markupBps < 0 || markupBps > 10000) {
+    throw new Error("Invalid Fin3a markup configuration");
+  }
+  const fin3aMarkup = (principal * BigInt(markupBps) + 5000n) / 10000n;
+
+  let providerFee = 0n;
+  let providerFeeRateBps = 0;
+  let networkFee = 0n;
+  if (input.service === "crypto_to_ngn" || input.service === "crypto_to_usd") {
+    if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Breet conversion asset must be USDT or USDC");
+    providerFeeRateBps = 50;
+    providerFee = input.providerCharge === undefined
+      ? (principal * 50n + 5000n) / 10000n
+      : minorUnits(input.providerCharge);
+  } else if (input.service === "stablecoin_withdrawal") {
+    if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Stablecoin withdrawal asset must be USDT or USDC");
+    if (!input.network) throw new Error("Withdrawal network is required");
+    const fees: Record<string, { asset?: "USDC"; fee: string }> = {
+      TRC20: { fee: "4.00" }, ERC20: { fee: "0.10" }, BSC: { fee: "0.10" },
+      SOL: { fee: "0.30" }, BASE: { asset: "USDC", fee: "0.10" },
+    };
+    const configured = fees[input.network];
+    if (!configured || (configured.asset && configured.asset !== input.asset)) {
+      throw new Error("Breet withdrawal fee is not documented for this asset and network");
+    }
+    networkFee = minorUnits(configured.fee);
+    if (input.providerCharge !== undefined && minorUnits(input.providerCharge) !== networkFee) {
+      throw new Error("Provider withdrawal fee differs from the approved Breet fee schedule");
+    }
+  } else if (input.service === "ngn_withdrawal") {
+    if (input.currency !== "NGN") throw new Error("NGN bank withdrawal requires NGN");
+    providerFee = minorUnits("50");
+    if (input.providerCharge !== undefined && minorUnits(input.providerCharge) !== providerFee) {
+      throw new Error("Flutterwave NGN withdrawal fee differs from the approved ₦50 policy");
+    }
+  }
+
+  const customerDebit = principal + fin3aMarkup + providerFee + networkFee;
+  return {
+    service: input.service,
+    currency: input.currency,
+    principal: decimalUnits(principal),
+    fin3aMarkup: decimalUnits(fin3aMarkup),
+    fin3aMarkupRateBps: markupBps,
+    providerFee: decimalUnits(providerFee),
+    providerFeeRateBps,
+    networkFee: decimalUnits(networkFee),
+    customerDebit: decimalUnits(customerDebit),
+    recipientAmount: decimalUnits(principal),
+    feeBearer: "user" as const,
+    feeVersionId: markupSetting.id,
+  };
 }
