@@ -1,3 +1,4 @@
+import { BREET_STABLECOIN_NETWORKS } from "./breet-withdrawal-contract";
 export const FEE_SERVICES = ["crypto_deposit", "crypto_withdrawal", "crypto_swap", "ngn_withdrawal", "ngn_deposit", "crypto_to_ngn", "crypto_to_usd", "ngn_to_usd", "usd_to_ngn", "ngn_to_ghs", "stablecoin_withdrawal"] as const;
 export type FeeService = typeof FEE_SERVICES[number];
 export interface FeeSetting { service: FeeService; id: string | null; rate_bps: number; high_rate_bps: number; threshold_usd: number; flat_ngn: number; created_at: string | null }
@@ -111,6 +112,10 @@ export function calculateCustomerPaysQuote(
   if (input.service === "stablecoin_withdrawal") {
     if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Stablecoin withdrawal asset must be USDT or USDC");
     if (!input.network) throw new Error("Withdrawal network is required");
+    const supportedNetworks = BREET_STABLECOIN_NETWORKS[input.asset];
+    if (!supportedNetworks.includes(input.network as never)) {
+      throw new Error("Network is not supported for the selected stablecoin");
+    }
     if (input.providerCharge === undefined) {
       throw new Error("A current Breet network-fee quote is required before stablecoin withdrawal pricing");
     }
