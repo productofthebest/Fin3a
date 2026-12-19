@@ -61,7 +61,8 @@ export type Fin3aFeeQuoteInput = {
   amount: string;
   currency: "NGN" | "USD";
   usdValue: string;
-  asset?: "USDT" | "USDC";
+  /** Any crypto asset supported for Breet deposits (e.g. BTC, LTC, DOGE, BCH, USDT, USDC). */
+  asset?: string;
   network?: string;
   /** Exact provider fee from a verified provider quote, when available. */
   providerCharge?: string;
@@ -107,7 +108,7 @@ export function calculateCustomerPaysQuote(
   let providerFeeRateBps = 0;
   let networkFee = 0n;
   if (input.service === "crypto_to_ngn" || input.service === "crypto_to_usd") {
-    if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Breet conversion asset must be USDT or USDC");
+    if (!input.asset || !/^[A-Z0-9]{2,12}$/.test(input.asset)) throw new Error("A supported Breet crypto conversion asset is required");
     providerFeeRateBps = 50;
     providerFee = input.providerCharge === undefined
       ? (principal * 50n + 5000n) / 10000n
