@@ -40,6 +40,7 @@ type WithdrawalRow = {
   token: "USDT" | "USDC";
   network: string;
   amount_minor: number;
+  amount_minor: number;
   payout_minor: number;
   status: string;
   tx_hash: string | null;
@@ -83,7 +84,7 @@ export const getMyBreetStablecoinWithdrawalStatus = createServerFn({ method: "GE
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await (supabaseAdmin as any)
       .from("breet_stablecoin_withdrawals")
-      .select("id,user_id,external_id,provider_withdrawal_id,status,token,network,wallet_address,payout_minor")
+      .select("id,user_id,external_id,provider_withdrawal_id,status,token,network,wallet_address,amount_minor,payout_minor")
       .eq("id", data.withdrawalId)
       .eq("user_id", context.userId)
       .maybeSingle();
@@ -93,7 +94,7 @@ export const getMyBreetStablecoinWithdrawalStatus = createServerFn({ method: "GE
     const evidence = await fetchBreetStablecoinWithdrawal(row.provider_withdrawal_id ?? row.external_id);
     const reconciliation = reconcileBreetWithdrawal(evidence, {
       externalId: row.external_id,
-      requestedAmountMinor: BigInt(row.payout_minor),
+      requestedAmountMinor: BigInt(row.amount_minor),
       walletAddress: row.wallet_address,
       token: row.token,
       network: row.network,
