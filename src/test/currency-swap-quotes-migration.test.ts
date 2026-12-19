@@ -28,4 +28,16 @@ describe("persisted indicative NGN/USD quote migration", () => {
     expect(migration).not.toMatch(/CREATE\s+(OR REPLACE\s+)?FUNCTION\s+public\.confirm_currency_swap/i);
     expect(migration).not.toMatch(/GRANT EXECUTE ON FUNCTION public\.execute_currency_swap/i);
   });
+  it("uses the persisted eight-decimal FX rate for quote arithmetic", () => {
+    const precisionMigration = readFileSync(
+      resolve(process.cwd(), "drizzle/migrations/0056_currency_swap_quote_rate_precision.sql"),
+      "utf8",
+    );
+    expect(precisionMigration).toMatch(/effective_rate\s+numeric\(30,8\)/i);
+    expect(precisionMigration).toMatch(/effective_rate\s*:=\s*round\(fx\.ngn_per_usd,\s*8\)/i);
+    expect(precisionMigration).toMatch(/source_amount\s*\/\s*effective_rate/i);
+    expect(precisionMigration).toMatch(/source_amount\s*\*\s*effective_rate/i);
+    expect(precisionMigration).toMatch(/\n\s*effective_rate,\s*'owner_managed_indicative'/i);
+  });
+
 });
