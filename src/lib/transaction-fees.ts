@@ -53,8 +53,8 @@ export function servicesForCurrency(currency: string): [string, string][] {
 
 
 export type Fin3aPricedService =
-  | "crypto_to_ngn" | "crypto_to_usd" | "ngn_to_usd"
-  | "usd_to_ngn" | "ngn_to_ghs" | "stablecoin_withdrawal" | "ngn_withdrawal";
+  | "ngn_to_usd" | "usd_to_ngn" | "ngn_to_ghs"
+  | "stablecoin_withdrawal" | "ngn_withdrawal";
 
 export type Fin3aFeeQuoteInput = {
   service: Fin3aPricedService;
@@ -82,8 +82,6 @@ export function calculateCustomerPaysQuote(
   // Reject mismatched pairs before calculating fees so a caller cannot apply
   // NGN pricing to a USD wallet (or vice versa).
   const requiredCurrency: Record<Fin3aPricedService, "NGN" | "USD"> = {
-    crypto_to_ngn: "NGN",
-    crypto_to_usd: "USD",
     ngn_to_usd: "NGN",
     usd_to_ngn: "USD",
     ngn_to_ghs: "NGN",
@@ -107,13 +105,7 @@ export function calculateCustomerPaysQuote(
   let providerFee = 0n;
   let providerFeeRateBps = 0;
   let networkFee = 0n;
-  if (input.service === "crypto_to_ngn" || input.service === "crypto_to_usd") {
-    if (!input.asset || !/^[A-Z0-9]{2,12}$/.test(input.asset)) throw new Error("A supported Breet crypto conversion asset is required");
-    providerFeeRateBps = 50;
-    providerFee = input.providerCharge === undefined
-      ? (principal * 50n + 5000n) / 10000n
-      : minorUnits(input.providerCharge);
-  } else if (input.service === "stablecoin_withdrawal") {
+  if (input.service === "stablecoin_withdrawal") {
     if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Stablecoin withdrawal asset must be USDT or USDC");
     if (!input.network) throw new Error("Withdrawal network is required");
     const fees: Record<string, { asset?: "USDC"; fee: string }> = {
