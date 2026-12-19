@@ -13,7 +13,14 @@ export type BreetWithdrawalReconciliation =
   | { verified: true; status: BreetWithdrawalLookup["status"]; providerDebitedMinor: bigint; recipientPayoutMinor: bigint; providerFeeMinor: bigint; feeBearer: "user" | "business"; txHash: string | null }
   | { verified: false; reason: string };
 
-const toMinor = (value: number) => minorUnits(value.toFixed(2));
+const toMinor = (value: number): bigint | null => {
+  if (!Number.isFinite(value)) return null;
+  const exact = String(value);
+  // Provider evidence is monetary data, not a display value: reject fractions
+  // smaller than one cent rather than silently rounding them with toFixed().
+  if (!/^\\d+(?:\\.\\d{1,2})?$/.test(exact)) return null;
+  return minorUnits(exact);
+};
 
 /**
  * Reconciles all three Breet amount fields. The lookup endpoint's example
@@ -27,8 +34,9 @@ export function reconcileBreetWithdrawal(
   if (actual.externalId !== expected.externalId) return { verified: false, reason: "external reference mismatch" };
   if (actual.reference !== actual.id) return { verified: false, reason: "provider reference mismatch" };
   if (actual.currency !== "usd") return { verified: false, reason: "currency mismatch" };
-  if (actual.originalAmount <= 0 || toMinor(actual.originalAmount) !== expected.requestedAmountMinor) {
-    return { verified: false, reason: "original requested amount mismatch" };
+  const originalMinor = toMinor(actual.originalAmount);
+  if (actual.originalAmount <= 0 || originalMinor === null || originalMinor !== expected.requestedAmountMinor) {
+    return { verified: false, reason: "original requested amount mismatch or unsupported precision" };
   }
   if (actual.meta.walletAddress !== expected.walletAddress
     || actual.meta.token !== expected.token
@@ -42,12 +50,14 @@ export function reconcileBreetWithdrawal(
     return { verified: false, reason: "Breet payoutAmount is absent from independently fetched evidence" };
   }
 
-  const originalMinor = toMinor(actual.originalAmount);
   const feeMinor = toMinor(actual.fee);
-  const expectedDebited = feeBearer === "business" ? originalMinor + feeMinor : originalMinor;
-  const expectedPayout = feeBearer === "user" ? originalMinor - feeMinor : originalMinor;
   const debitedMinor = toMinor(actual.amount);
   const payoutMinor = toMinor(actual.payoutAmount);
+  if (feeMinor === null || debitedMinor === null || payoutMinor === null) {
+    return { verified: false, reason: "provider amount has unsupported precision" };
+  }
+  const expectedDebited = feeBearer === "business" ? originalMinor + feeMinor : originalMinor;
+  const expectedPayout = feeBearer === "user" ? originalMinor - feeMinor : originalMinor;
 
   if (debitedMinor !== expectedDebited) return { verified: false, reason: "Breet total debit does not match fee-bearer calculation" };
   if (payoutMinor !== expectedPayout) return { verified: false, reason: "Breet recipient payout does not match fee-bearer calculation" };
