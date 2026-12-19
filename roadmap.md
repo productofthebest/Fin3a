@@ -1,3 +1,9 @@
+## Current request — complete backend audit and safe remediation (10 Dec 2026)
+- [ ] Inspect existing backend, provider flows, AI, access controls, database history, tests and workflows before proposing replacements.
+- [ ] Implement only confirmed fixes that do not alter production data, activate providers, move funds, or bypass isolated verification.
+- [ ] Resolve migration-history blockers through the approved forward-only process; do not edit applied migration history or apply schema changes without explicit approval.
+- [ ] Report verified implementation status, exact changes, test outcomes, unresolved security/provider dependencies and production-readiness gates.
+
 # Fin3a AI — Roadmap
 
 Product: AI-first personal finance platform under Top Floor.
