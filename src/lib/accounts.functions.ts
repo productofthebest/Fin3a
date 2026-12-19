@@ -1,6 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { calculateCustomerPaysQuote, type FeeSetting } from "./transaction-fees";
-import { convertNgnUsdPrincipal } from "./currency-swap-money";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { collectPages } from "./pagination";
 import { accountCurrencies, selectCountryAccounts } from "./country-currency";
@@ -75,41 +73,62 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
     return input;
   })
   .handler(async ({ data, context }) => {
-    const { data: fx, error: fxError } = await context.supabase.from("fx_settings").select("ngn_per_usd, updated_at").eq("id", true).maybeSingle();
-    if (fxError) throw new Error("Swap quote is unavailable.");
-    const rate = fx?.ngn_per_usd == null ? "" : String(fx.ngn_per_usd);
-    if (!rate || !/^\d+(?:\.\d{1,8})?$/.test(rate) || /^0+(?:\.0+)?$/.test(rate)) {
-      throw new Error("A configured NGN/USD rate is unavailable.");
+    const { data: quote, error } = await context.supabase.rpc("create_indicative_currency_swap_quote", {
+      _from_currency: data.fromCurrency,
+      _amount: data.amount,
+      _idempotency_key: crypto.randomUUID(),
+    });
+    if (error) throw new Error("Swap quote is unavailable.");
+    const result = quote as {
+      status?: string;
+      quote_id?: string;
+      from_currency?: AccountCurrency;
+      to_currency?: AccountCurrency;
+      source_amount?: string | number;
+      destination_amount?: string | number;
+      fin3a_markup?: string | number;
+      customer_debit?: string | number;
+      rate?: string | number;
+      rate_source?: string;
+      rate_state?: string;
+      fee_version_id?: string | null;
+      fee_rate_bps?: number;
+      expires_at?: string;
+    };
+    if (result.status !== "quoted" || !result.quote_id) {
+      const messages: Record<string, string> = {
+        account_not_found: "Your source wallet is unavailable.",
+        rate_unavailable: "The indicative exchange rate is unavailable.",
+        fee_unavailable: "Swap fee configuration is unavailable.",
+        amount_too_small: "The amount is too small to convert.",
+        idempotency_conflict: "This quote request conflicts with an earlier request.",
+        expired: "This quote has expired. Request a new quote.",
+      };
+      throw new Error(messages[result.status ?? ""] ?? "Swap quote is unavailable.");
     }
-    const { data: schedule, error: feeError } = await context.supabase.rpc("current_fee_schedule");
-    if (feeError || !Array.isArray(schedule)) throw new Error("Swap fee configuration is unavailable.");
-    const service = data.fromCurrency === "NGN" ? "ngn_to_usd" : "usd_to_ngn";
-    const setting = schedule.find((item: { service?: string }) => item.service === service) as FeeSetting | undefined;
-    if (!setting) throw new Error("Swap fee configuration is unavailable.");
-    const conversion = convertNgnUsdPrincipal(data.amount, rate, data.fromCurrency);
-    const feeQuote = calculateCustomerPaysQuote({
-      service, amount: data.amount, currency: data.fromCurrency, usdValue: conversion.usdValue,
-    }, [setting]);
     return {
       available: false as const,
       indicativeOnly: true as const,
       reason: "verified_executable_fx_source_and_quote_confirmation_not_yet_supported",
-      fromCurrency: data.fromCurrency,
-      toCurrency: data.fromCurrency === "NGN" ? "USD" : "NGN",
-      sourceAmount: data.amount,
-      principal: feeQuote.principal,
-      fin3aMarkup: feeQuote.fin3aMarkup,
-      providerFee: feeQuote.providerFee,
-      totalSourceDebit: feeQuote.customerDebit,
-      destinationAmount: conversion.destinationAmount,
-      recipientAmount: conversion.destinationAmount,
-      rate,
-      rateSource: "owner_managed_indicative",
-      rateUpdatedAt: fx?.updated_at ?? null,
-      feeVersionId: feeQuote.feeVersionId,
-      feeRateBps: feeQuote.fin3aMarkupRateBps,
+      quoteId: result.quote_id,
+      fromCurrency: result.from_currency,
+      toCurrency: result.to_currency,
+      sourceAmount: String(result.source_amount),
+      principal: String(result.source_amount),
+      fin3aMarkup: String(result.fin3a_markup),
+      providerFee: "0.00",
+      totalSourceDebit: String(result.customer_debit),
+      destinationAmount: String(result.destination_amount),
+      recipientAmount: String(result.destination_amount),
+      rate: String(result.rate),
+      rateSource: result.rate_source,
+      rateState: result.rate_state,
+      rateUpdatedAt: null,
+      feeVersionId: result.fee_version_id ?? null,
+      feeRateBps: result.fee_rate_bps ?? 0,
+      expiresAt: result.expires_at,
     };
-  });
+  });;
 
 /** Legacy direct swap is blocked until quote-bound fee snapshots and atomic dual-ledger posting exist. */
 export const executeSwap = createServerFn({ method: "POST" })
