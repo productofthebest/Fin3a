@@ -44,6 +44,19 @@ describe("approved customer-pays transaction pricing", () => {
     })),
   ];
 
+  it.each(["BTC", "LTC", "DOGE", "BCH", "USDT", "USDC"])("applies Breet's 0.5%% conversion fee to supported incoming crypto asset %s", asset => {
+    const quote = calculateCustomerPaysQuote({
+      service: "crypto_to_usd", amount: "1000.00", currency: "USD",
+      usdValue: "1000.00", asset,
+    }, pricedSettings);
+    expect(quote).toMatchObject({
+      providerFeeRateBps: 50,
+      providerFee: "5.00",
+      fin3aMarkup: "2.50",
+      customerDebit: "1007.50",
+    });
+  });
+
   it.each(["crypto_to_ngn","crypto_to_usd"] as const)("adds Breet's 0.5%% provider fee and Fin3a markup for %s", service => {
     const quote = calculateCustomerPaysQuote({
       service, amount: "1000.00", currency: service === "crypto_to_ngn" ? "NGN" : "USD",
