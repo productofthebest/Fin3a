@@ -77,6 +77,22 @@ export function calculateCustomerPaysQuote(
   const usdValue = minorUnits(input.usdValue);
   if (principal <= 0n || usdValue <= 0n) throw new Error("A positive amount and verified USD valuation are required");
 
+  // The debit currency is part of the quote contract, not a display hint.
+  // Reject mismatched pairs before calculating fees so a caller cannot apply
+  // NGN pricing to a USD wallet (or vice versa).
+  const requiredCurrency: Record<Fin3aPricedService, "NGN" | "USD"> = {
+    crypto_to_ngn: "NGN",
+    crypto_to_usd: "USD",
+    ngn_to_usd: "NGN",
+    usd_to_ngn: "USD",
+    ngn_to_ghs: "NGN",
+    stablecoin_withdrawal: "USD",
+    ngn_withdrawal: "NGN",
+  };
+  if (input.currency !== requiredCurrency[input.service]) {
+    throw new Error(`${input.service} requires a ${requiredCurrency[input.service]} debit account`);
+  }
+
   const markupSetting = settings.find(setting => setting.service === input.service);
   if (!markupSetting) throw new Error("Fee configuration unavailable");
   const markupBps = input.service === "ngn_withdrawal" ? 0
