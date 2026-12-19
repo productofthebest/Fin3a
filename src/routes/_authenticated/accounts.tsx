@@ -46,7 +46,7 @@ function Page() {
   const [swapQuote, setSwapQuote] = useState<Awaited<ReturnType<typeof getCurrencySwapFeeQuote>> | null>(null);
   const [swapQuoteLoading, setSwapQuoteLoading] = useState(false);
   const [swapQuoteError, setSwapQuoteError] = useState("");
-  const canRequestIndicativeQuote = swapFrom === "NGN" || swapFrom === "USD";
+  const canRequestIndicativeQuote = swapLocal === "NGN" && (swapFrom === "NGN" || swapFrom === "USD");
   const requestIndicativeSwapQuote = async () => {
     if (!canRequestIndicativeQuote || !/^\\d+(?:\\.\\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0) return;
     setSwapQuoteLoading(true);
