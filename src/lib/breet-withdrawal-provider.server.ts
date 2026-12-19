@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   breetStablecoinWithdrawalRequestSchema,
   breetWithdrawalLookupResponseSchema,
@@ -91,6 +92,64 @@ export async function submitBreetStablecoinWithdrawal(input: {
     throw new Error("Breet returned an unrecognised withdrawal submission response.");
   }
   return parsed.data.data.id;
+}
+
+ 
+const breetSupportedWithdrawalAssetsResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    tokens: z.array(z.object({
+      symbol: z.string().min(1),
+      enabled: z.boolean(),
+      networks: z.array(z.object({
+        network: z.string().min(1),
+        enabled: z.boolean(),
+        fee: z.number().nonnegative().finite().nullable().optional(),
+      }).passthrough()),
+    }).passthrough()),
+  }).passthrough(),
+}).passthrough();
+
+const breetAccountWithdrawalSettingsResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    withdrawalFeeBearer: z.enum(["user", "business"]),
+  }).passthrough(),
+}).passthrough();
+
+export type BreetStablecoinWithdrawalPricing = {
+  feeBearer: "user" | "business";
+  tokens: Array<{
+    token: "USDT" | "USDC";
+    networks: Array<{ network: string; providerFee: string }>;
+  }>;
+};
+
+/** Fetch current enabled stablecoin networks, their provider fees, and the
+ * integration's actual fee-bearer policy. This is GET-only and never submits
+ * or reserves a withdrawal. */
+export async function fetchBreetStablecoinWithdrawalPricing(): Promise<BreetStablecoinWithdrawalPricing> {
+  const [assetsRaw, accountRaw] = await Promise.all([
+    request("/payments/supported-assets-info"),
+    request("/users/fetch-integration"),
+  ]);
+  const assets = breetSupportedWithdrawalAssetsResponseSchema.safeParse(assetsRaw);
+  const account = breetAccountWithdrawalSettingsResponseSchema.safeParse(accountRaw);
+  if (!assets.success || !account.success) {
+    throw new Error("Breet did not return a complete, verifiable withdrawal pricing configuration.");
+  }
+
+  const tokens = assets.data.data.tokens
+    .filter((token): token is typeof token & { symbol: "USDT" | "USDC" } =>
+      token.enabled && (token.symbol === "USDT" || token.symbol === "USDC"))
+    .map(token => ({
+      token: token.symbol,
+      networks: token.networks
+        .filter(network => network.enabled && network.fee !== undefined && network.fee !== null)
+        .map(network => ({ network: network.network, providerFee: String(network.fee) })),
+    }));
+
+  return { feeBearer: account.data.data.withdrawalFeeBearer, tokens };
 }
 
 export async function fetchBreetStablecoinWithdrawal(idOrExternalId: string): Promise<BreetWithdrawalLookup> {
