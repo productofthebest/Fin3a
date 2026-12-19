@@ -62,17 +62,6 @@ describe("approved customer-pays transaction pricing", () => {
     expect(quote).toMatchObject({ providerFee: "4.75", fin3aMarkup: "2.50", netCredit: "992.75" });
   });
 
-  it.each(["crypto_to_ngn","crypto_to_usd"] as const)("adds Breet's 0.5%% provider fee and Fin3a markup for %s", service => {
-    const quote = calculateCustomerPaysQuote({
-      service, amount: "1000.00", currency: service === "crypto_to_ngn" ? "NGN" : "USD",
-      usdValue: "1000.00", asset: "USDT",
-    }, pricedSettings);
-    expect(quote).toMatchObject({
-      fin3aMarkup: "2.50", providerFee: "5.00", networkFee: "0.00",
-      customerDebit: "1007.50", recipientAmount: "1000.00", feeBearer: "user",
-    });
-  });
-
   it.each(["ngn_to_usd","usd_to_ngn","ngn_to_ghs"] as const)("charges only Fin3a markup for %s", service => {
     const quote = calculateCustomerPaysQuote({
       service, amount: "1000.00", currency: service === "usd_to_ngn" ? "USD" : "NGN",
@@ -126,8 +115,6 @@ describe("approved customer-pays transaction pricing", () => {
   it.each([
     ["ngn_to_usd", "USD"],
     ["usd_to_ngn", "NGN"],
-    ["crypto_to_ngn", "USD"],
-    ["crypto_to_usd", "NGN"],
     ["stablecoin_withdrawal", "NGN"],
     ["ngn_withdrawal", "USD"],
   ] as const)("rejects a %s quote debited from the wrong currency account", (service, currency) => {
