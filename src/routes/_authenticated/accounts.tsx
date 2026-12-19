@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
 import { getAccountsOverview, getCurrencySwapFeeQuote } from "@/lib/accounts.functions";
+import { getBreetStablecoinWithdrawalPricing } from "@/lib/breet-withdrawal.functions";
 import { isValidFiatAmountInput } from "@/lib/fiat-amount";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
@@ -19,6 +20,9 @@ import { ArrowDownToLine, ArrowLeftRight, Copy, QrCode, Share2, Users, Globe, Ey
 const accountsQuery = () =>
   queryOptions({ queryKey: ["accounts", "overview"], queryFn: () => getAccountsOverview(), staleTime: 30_000 });
 
+const breetPricingQuery = () =>
+  queryOptions({ queryKey: ["breet", "stablecoin-withdrawal-pricing"], queryFn: () => getBreetStablecoinWithdrawalPricing(), staleTime: 60_000, retry: 1 });
+
 export const Route = createFileRoute("/_authenticated/accounts")({
   head: () => pageMeta("Wallet", "Your Fin3a local-currency and USD wallet balances, activity and crypto deposit addresses."),
   loader: ({ context }) => context.queryClient.ensureQueryData(accountsQuery()),
@@ -31,6 +35,7 @@ const sym = (currency: string) => (currency === "NGN" ? "₦" : currency === "US
 
 function Page() {
   const { data } = useSuspenseQuery(accountsQuery());
+  const breetPricing = useQuery(breetPricingQuery());
   const swapLocal = data.accounts.find(a => a.currency !== "USD")?.currency ?? null;
   const availableSwapPairs = swapLocal
     ? [{ from: swapLocal, to: "USD" }, { from: "USD", to: swapLocal }].filter(pair => supportsFlutterwaveFxPair(pair.from, pair.to))
@@ -201,7 +206,47 @@ function Page() {
           <Button disabled>{availableSwapPairs.length ? "Swap unavailable until executable FX is enabled" : "Swap unavailable"}</Button>
         </DialogContent>
       </Dialog>
-      <section className="mt-3">
+            <section className="mt-4 rounded-xl border border-border bg-card p-3 sm:p-4" aria-labelledby="breet-withdrawal-pricing-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="breet-withdrawal-pricing-title" className="font-display text-base font-semibold">Stablecoin withdrawal networks</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Live Breet network availability and provider fees. Your Fin3a wallet remains NGN/USD only.</p>
+          </div>
+          <Button size="sm" variant="outline" disabled={breetPricing.isFetching} onClick={() => void breetPricing.refetch()}>
+            {breetPricing.isFetching ? "Refreshing…" : "Refresh fees"}
+          </Button>
+        </div>
+        {breetPricing.isPending ? (
+          <p className="mt-3 text-sm text-muted-foreground">Checking current Breet availability…</p>
+        ) : breetPricing.isError ? (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">Live Breet pricing is temporarily unavailable. No fee estimate is being used.</p>
+        ) : !breetPricing.data.available ? (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">Breet live pricing is not configured on this server yet.</p>
+        ) : (
+          <>
+            <p className="mt-3 text-xs text-muted-foreground">Provider network fee is currently borne by: <span className="font-medium text-foreground">{breetPricing.data.feeBearer === "user" ? "Customer (deducted from payout)" : "Business (added to customer debit)"}</span>.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {breetPricing.data.tokens.map(token => (
+                <div key={token.token} className="rounded-lg border border-border p-3">
+                  <p className="text-sm font-semibold">{token.token}</p>
+                  {token.networks.length ? (
+                    <ul className="mt-2 space-y-1.5">
+                      {token.networks.map(network => (
+                        <li key={network.network} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-muted-foreground">{network.network}</span>
+                          <span className="font-medium tabular-nums">$ {network.providerFee}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-xs text-muted-foreground">No enabled networks returned.</p>}
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Fees are fetched from Breet and may change. This panel is informational; it does not reserve funds or submit a withdrawal.</p>
+          </>
+        )}
+      </section>
+<section className="mt-3">
         <h2 className="font-display text-lg font-semibold">Crypto Addresses</h2>
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
           {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-lg border border-border bg-card p-2 shadow-sm sm:rounded-xl sm:p-3" aria-label={`${asset.name} wallet card`}>
