@@ -25,7 +25,7 @@ const createInput = z.object({
   }
 });
 
-const featureEnabled = () => process.env["BREET_STABLECOIN_WITHDRAWALS_ENABLED"] === "true"
+const sandboxSubmissionEnabled = () => process.env["BREET_STABLECOIN_WITHDRAWALS_ENABLED"] === "true"
   && process.env["BREET_ENV"] === "sandbox";
 
 // A per-user wallet reservation does not protect the pooled Breet business
@@ -51,7 +51,7 @@ export const createBreetStablecoinWithdrawal = createServerFn({ method: "POST" }
   .middleware([requireSupabaseAuth])
   .inputValidator(input => createInput.parse(input))
   .handler(async () => {
-    if (!featureEnabled() || !BREET_TREASURY_RESERVATION_READY) {
+    if (!sandboxSubmissionEnabled() || !BREET_TREASURY_RESERVATION_READY) {
       return {
         status: "disabled" as const,
         message: "USDT/USDC withdrawals remain disabled until global Breet treasury funding and fee-bearer reconciliation are implemented.",
@@ -79,7 +79,8 @@ export const getMyBreetStablecoinWithdrawalStatus = createServerFn({ method: "GE
   .middleware([requireSupabaseAuth])
   .inputValidator(input => z.object({ withdrawalId: z.string().uuid() }).strict().parse(input))
   .handler(async ({ data, context }) => {
-    if (!featureEnabled()) return { status: "disabled" as const };
+    const { isBreetReadOnlyProviderConfigured } = await import("./breet-withdrawal-provider.server");
+    if (!isBreetReadOnlyProviderConfigured()) return { status: "disabled" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await (supabaseAdmin as any)
       .from("breet_stablecoin_withdrawals")
