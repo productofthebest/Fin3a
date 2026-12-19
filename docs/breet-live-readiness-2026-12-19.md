@@ -23,7 +23,7 @@ The owner reports that live Breet API credentials have been connected. This insp
 - Updated the adapter to separate read-only API configuration from sandbox-only submission configuration:
   - read-only withdrawal lookup can use production credentials and does not require the withdrawal PIN or submit feature flag;
   - withdrawal POST remains sandbox-only, requires the explicit sandbox flag and PIN, and rejects production before making any network request;
-  - no production submission path was enabled.
+  - no production submission path was enabled.\n- Added authenticated read-only pricing retrieval: `GET /payments/supported-assets-info` supplies enabled stablecoin networks/current network fees, and `GET /users/fetch-integration` supplies the current `withdrawalFeeBearer`. The server returns only the supported stablecoin fee data and bearer setting, not account balances, personal data, webhook secrets or API credentials.
 - Updated the authenticated status server function to use the read-only provider configuration check.
 - Added tests for production GET lookup, production POST rejection before network access, and missing/invalid read-only configuration.
 - This code is committed to `codex/breet-stablecoin-withdrawals`; it is not deployed to the published Lovable app.
