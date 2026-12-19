@@ -407,6 +407,13 @@
       "when": 1797672000000,
       "tag": "0057_breet_withdrawal_rpc_lockdown",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797673000000,
+      "tag": "0058_breet_all_crypto_conversion_assets",
+      "breakpoints": true
     }
   ]
 }
