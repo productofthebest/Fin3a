@@ -64,8 +64,10 @@ export type Fin3aFeeQuoteInput = {
   /** Any crypto asset supported for Breet deposits (e.g. BTC, LTC, DOGE, BCH, USDT, USDC). */
   asset?: string;
   network?: string;
-  /** Exact provider fee from a verified provider quote, when available. */
+  /** Exact provider network fee from Breet's current supported-assets response. */
   providerCharge?: string;
+  /** Current Breet integration setting returned by its account-details endpoint. */
+  providerFeeBearer?: "user" | "business";
 };
 
 /** Customer-pays quote. Amount is the requested principal; provider and Fin3a
@@ -105,21 +107,21 @@ export function calculateCustomerPaysQuote(
   let providerFee = 0n;
   let providerFeeRateBps = 0;
   let networkFee = 0n;
+  let providerFeeBearer: "user" | "business" | null = null;
   if (input.service === "stablecoin_withdrawal") {
     if (input.asset !== "USDT" && input.asset !== "USDC") throw new Error("Stablecoin withdrawal asset must be USDT or USDC");
     if (!input.network) throw new Error("Withdrawal network is required");
-    const fees: Record<string, { asset?: "USDC"; fee: string }> = {
-      TRC20: { fee: "4.00" }, ERC20: { fee: "0.10" }, BSC: { fee: "0.10" },
-      SOL: { fee: "0.30" }, BASE: { asset: "USDC", fee: "0.10" },
-    };
-    const configured = fees[input.network];
-    if (!configured || (configured.asset && configured.asset !== input.asset)) {
-      throw new Error("Breet withdrawal fee is not documented for this asset and network");
+    if (input.providerCharge === undefined) {
+      throw new Error("A current Breet network-fee quote is required before stablecoin withdrawal pricing");
     }
-    networkFee = minorUnits(configured.fee);
-    if (input.providerCharge !== undefined && minorUnits(input.providerCharge) !== networkFee) {
-      throw new Error("Provider withdrawal fee differs from the approved Breet fee schedule");
+    if (input.providerFeeBearer !== "user" && input.providerFeeBearer !== "business") {
+      throw new Error("A verified Breet withdrawal fee-bearer setting is required");
     }
+    networkFee = minorUnits(input.providerCharge);
+    if (networkFee < 0n || networkFee >= principal) {
+      throw new Error("Breet network fee must be non-negative and lower than the requested payout");
+    }
+    providerFeeBearer = input.providerFeeBearer;
   } else if (input.service === "ngn_withdrawal") {
     if (input.currency !== "NGN") throw new Error("NGN bank withdrawal requires NGN");
     providerFee = minorUnits("50");
@@ -128,7 +130,12 @@ export function calculateCustomerPaysQuote(
     }
   }
 
-  const customerDebit = principal + fin3aMarkup + providerFee + networkFee;
+  // Breet's "user" bearer deducts the network fee from the recipient payout;
+  // "business" adds it to the provider debit, which Fin3a passes through to
+  // the customer. Never assume one policy or a static network fee schedule.
+  const customerNetworkCharge = providerFeeBearer === "business" ? networkFee : 0n;
+  const customerDebit = principal + fin3aMarkup + providerFee + customerNetworkCharge;
+  const recipientAmount = providerFeeBearer === "user" ? principal - networkFee : principal;
   return {
     service: input.service,
     currency: input.currency,
@@ -139,8 +146,8 @@ export function calculateCustomerPaysQuote(
     providerFeeRateBps,
     networkFee: decimalUnits(networkFee),
     customerDebit: decimalUnits(customerDebit),
-    recipientAmount: decimalUnits(principal),
-    feeBearer: "user" as const,
+    recipientAmount: decimalUnits(recipientAmount),
+    feeBearer: providerFeeBearer ?? "user",
     feeVersionId: markupSetting.id,
   };
 }
