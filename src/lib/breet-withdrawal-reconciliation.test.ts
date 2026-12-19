@@ -77,6 +77,14 @@ describe("Breet withdrawal evidence reconciliation", () => {
     expect(reconcileBreetWithdrawal(lookup({ meta: { ...lookup().meta, walletAddress: "different" } }), expected).verified).toBe(false);
   });
 
+  it("rejects provider monetary precision below cents instead of rounding evidence", () => {
+    const result = reconcileBreetWithdrawal(lookup({ originalAmount: 10.001 }), expected);
+    expect(result).toMatchObject({
+      verified: false,
+      reason: "original requested amount mismatch or unsupported precision",
+    });
+  });
+
   it("requires a transaction hash before treating a completed withdrawal as verified", () => {
     const result = reconcileBreetWithdrawal(lookup({ txHash: undefined }), expected);
     expect(result).toMatchObject({ verified: false, reason: "completed withdrawal has no blockchain transaction hash" });
