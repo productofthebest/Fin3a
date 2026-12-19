@@ -386,6 +386,13 @@
       "when": 1796815002000,
       "tag": "0054_legacy_currency_swap_rpc_lockdown",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797670000000,
+      "tag": "0055_persisted_indicative_currency_swap_quotes",
+      "breakpoints": true
     }
   ]
 }
