@@ -1,7 +1,7 @@
 // Pure balance arithmetic for the Accounts page. Balances are always derived
 // from verified ledger entries — never incremented when a request is created.
 
-export type LedgerKind = "deposit" | "withdrawal" | "transfer_in" | "transfer_out" | "swap_in" | "swap_out";
+export type LedgerKind = "deposit" | "withdrawal" | "transfer_in" | "transfer_out" | "swap_in" | "swap_out" | "bill_payment";
 export type LedgerStatus = "pending" | "completed" | "failed" | "reversed";
 
 export interface LedgerEntry {
@@ -66,7 +66,7 @@ export function summarizeAccountActivity(rows: readonly AccountActivityRow[], to
   const out = {} as Record<AccountCurrency, { balance: AccountBalance; thisMonth: Record<LedgerKind, { count: number; completedTotal: number }>; pendingCount: number; failedCount: number; totalEntries: number }>;
   for (const c of ACCOUNT_CURRENCIES) {
     const list = rows.filter((r) => r.currency === c);
-    const thisMonth = { deposit: { count: 0, completedTotal: 0 }, withdrawal: { count: 0, completedTotal: 0 }, transfer_in: { count: 0, completedTotal: 0 }, transfer_out: { count: 0, completedTotal: 0 }, swap_in: { count: 0, completedTotal: 0 }, swap_out: { count: 0, completedTotal: 0 } };
+    const thisMonth = { deposit: { count: 0, completedTotal: 0 }, withdrawal: { count: 0, completedTotal: 0 }, transfer_in: { count: 0, completedTotal: 0 }, transfer_out: { count: 0, completedTotal: 0 }, swap_in: { count: 0, completedTotal: 0 }, swap_out: { count: 0, completedTotal: 0 }, bill_payment: { count: 0, completedTotal: 0 } };
     for (const r of list) {
       if (r.created_at.slice(0, 7) !== month) continue;
       thisMonth[r.kind].count++;
