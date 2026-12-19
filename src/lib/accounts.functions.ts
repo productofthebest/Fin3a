@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { collectPages } from "./pagination";
+import { isValidFiatAmountInput } from "./fiat-amount";
 import { accountCurrencies, selectCountryAccounts } from "./country-currency";
 import {
   ACCOUNT_CURRENCIES,
@@ -61,34 +62,79 @@ export const getAccountsOverview = createServerFn({ method: "GET" })
     };
   });
 
-/** NGN↔USD swap: executed atomically in the database from the owner-set rate. */
+/** Read-only NGN↔USD fee preview; it never authorizes a ledger movement. */
+export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { fromCurrency: AccountCurrency; amount: string }) => {
+    if (!ACCOUNT_CURRENCIES.includes(input.fromCurrency)) throw new Error("Unsupported currency");
+    if (!isValidFiatAmountInput(input.amount)) throw new Error("Enter a valid amount");
+    if (input.fromCurrency !== "NGN" && input.fromCurrency !== "USD") throw new Error("Unsupported currency");
+    return input;
+  })
+  .handler(async ({ data, context }) => {
+    const { data: quote, error } = await context.supabase.rpc("create_indicative_currency_swap_quote", {
+      _from_currency: data.fromCurrency,
+      _amount: data.amount,
+      _idempotency_key: crypto.randomUUID(),
+    });
+    if (error) throw new Error("Swap quote is unavailable.");
+    const result = quote as {
+      status?: string;
+      quote_id?: string;
+      from_currency?: AccountCurrency;
+      to_currency?: AccountCurrency;
+      source_amount?: string | number;
+      destination_amount?: string | number;
+      fin3a_markup?: string | number;
+      customer_debit?: string | number;
+      rate?: string | number;
+      rate_source?: string;
+      rate_state?: string;
+      fee_version_id?: string | null;
+      fee_rate_bps?: number;
+      expires_at?: string;
+      rate_updated_at?: string | null;
+    };
+    if (result.status !== "quoted" || !result.quote_id) {
+      const messages: Record<string, string> = {
+        account_not_found: "Your source wallet is unavailable.",
+        rate_unavailable: "The indicative exchange rate is unavailable.",
+        fee_unavailable: "Swap fee configuration is unavailable.",
+        amount_too_small: "The amount is too small to convert.",
+        idempotency_conflict: "This quote request conflicts with an earlier request.",
+        expired: "This quote has expired. Request a new quote.",
+      };
+      throw new Error(messages[result.status ?? ""] ?? "Swap quote is unavailable.");
+    }
+    return {
+      available: false as const,
+      indicativeOnly: true as const,
+      reason: "verified_executable_fx_source_and_quote_confirmation_not_yet_supported",
+      quoteId: result.quote_id,
+      fromCurrency: result.from_currency,
+      toCurrency: result.to_currency,
+      sourceAmount: String(result.source_amount),
+      principal: String(result.source_amount),
+      fin3aMarkup: String(result.fin3a_markup),
+      providerFee: "0.00",
+      totalSourceDebit: String(result.customer_debit),
+      destinationAmount: String(result.destination_amount),
+      recipientAmount: String(result.destination_amount),
+      rate: String(result.rate),
+      rateSource: result.rate_source,
+      rateState: result.rate_state,
+      rateUpdatedAt: result.rate_updated_at ?? null,
+      feeVersionId: result.fee_version_id ?? null,
+      feeRateBps: result.fee_rate_bps ?? 0,
+      expiresAt: result.expires_at,
+    };
+  });
+
+/** Legacy direct swap is blocked until quote-bound fee snapshots and atomic dual-ledger posting exist. */
 export const executeSwap = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { fromCurrency: AccountCurrency; amount: number }) => input)
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    if (!ACCOUNT_CURRENCIES.includes(data.fromCurrency)) throw new Error("Unsupported currency");
-    const amount = Number(data.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("Enter a valid amount");
-
-    const { data: allowed, error: limitErr } = await supabase.rpc("consume_rate_limit", {
-      _bucket: "swap",
-      _limit: 10,
-      _window_seconds: 3600,
-    });
-    if (limitErr) throw new Error(limitErr.message);
-    if (allowed === false) throw new Error("Too many swaps. Try again in a little while.");
-
-    const { data: result, error } = await supabase.rpc("execute_currency_swap", {
-      _user_id: userId,
-      _from_currency: data.fromCurrency,
-      _amount: amount,
-      _idempotency_key: crypto.randomUUID(),
-      _reference: "Currency swap",
-    });
-    if (error) throw new Error(error.message);
-    const outcome = (result ?? {}) as { status?: string; reason?: string; destination_amount?: number; rate?: number };
-    if (outcome.status !== "completed") throw new Error(outcome.reason ?? "Swap failed");
-    return { destinationAmount: Number(outcome.destination_amount ?? 0), rate: Number(outcome.rate ?? 0) };
+  .handler(async () => {
+    throw new Error("Currency swaps are temporarily unavailable while fee-bound quote confirmation is being implemented.");
   });
 

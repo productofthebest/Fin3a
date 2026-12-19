@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
-import { getAccountsOverview } from "@/lib/accounts.functions";
+import { getAccountsOverview, getCurrencySwapFeeQuote } from "@/lib/accounts.functions";
+import { getBreetStablecoinWithdrawalPricing } from "@/lib/breet-withdrawal.functions";
+import { isValidFiatAmountInput } from "@/lib/fiat-amount";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +20,9 @@ import { ArrowDownToLine, ArrowLeftRight, Copy, QrCode, Share2, Users, Globe, Ey
 const accountsQuery = () =>
   queryOptions({ queryKey: ["accounts", "overview"], queryFn: () => getAccountsOverview(), staleTime: 30_000 });
 
+const breetPricingQuery = () =>
+  queryOptions({ queryKey: ["breet", "stablecoin-withdrawal-pricing"], queryFn: () => getBreetStablecoinWithdrawalPricing(), staleTime: 60_000, retry: 1 });
+
 export const Route = createFileRoute("/_authenticated/accounts")({
   head: () => pageMeta("Wallet", "Your Fin3a local-currency and USD wallet balances, activity and crypto deposit addresses."),
   loader: ({ context }) => context.queryClient.ensureQueryData(accountsQuery()),
@@ -30,6 +35,7 @@ const sym = (currency: string) => (currency === "NGN" ? "₦" : currency === "US
 
 function Page() {
   const { data } = useSuspenseQuery(accountsQuery());
+  const breetPricing = useQuery(breetPricingQuery());
   const swapLocal = data.accounts.find(a => a.currency !== "USD")?.currency ?? null;
   const availableSwapPairs = swapLocal
     ? [{ from: swapLocal, to: "USD" }, { from: "USD", to: swapLocal }].filter(pair => supportsFlutterwaveFxPair(pair.from, pair.to))
@@ -43,6 +49,26 @@ function Page() {
   const selectedSwapPair = availableSwapPairs.find(pair => pair.from === requestedSwapFrom) ?? availableSwapPairs[0] ?? null;
   const swapFrom = selectedSwapPair?.from ?? (swapLocal ?? "USD");
   const swapTo = selectedSwapPair?.to ?? "USD";
+  const [swapQuote, setSwapQuote] = useState<Awaited<ReturnType<typeof getCurrencySwapFeeQuote>> | null>(null);
+  const [swapQuoteLoading, setSwapQuoteLoading] = useState(false);
+  const [swapQuoteError, setSwapQuoteError] = useState("");
+  const canRequestIndicativeQuote = swapLocal === "NGN" && (swapFrom === "NGN" || swapFrom === "USD");
+  const requestIndicativeSwapQuote = async () => {
+    if (!canRequestIndicativeQuote || !isValidFiatAmountInput(swapAmount) || Number(swapAmount) <= 0) return;
+    setSwapQuoteLoading(true);
+    setSwapQuoteError("");
+    setSwapQuote(null);
+    try {
+      const quote = await getCurrencySwapFeeQuote({
+        data: { fromCurrency: swapFrom as "NGN" | "USD", amount: swapAmount },
+      });
+      setSwapQuote(quote);
+    } catch (error) {
+      setSwapQuoteError(error instanceof Error ? error.message : "Unable to retrieve an indicative quote.");
+    } finally {
+      setSwapQuoteLoading(false);
+    }
+  };
   return (
     <AppShell>
       <h1 className="-mt-4 font-display text-3xl font-bold">Wallet</h1>
@@ -153,26 +179,74 @@ function Page() {
             <DialogDescription>Swaps are currently unavailable. A live quote is required before confirmation.</DialogDescription>
           </DialogHeader>
           {availableSwapPairs.length ? <div className="grid grid-cols-2 gap-2" role="group" aria-label="Supported swap directions">
-            {availableSwapPairs.map(pair => <Button key={`${pair.from}-${pair.to}`} variant={swapFrom === pair.from ? "default" : "outline"} aria-pressed={swapFrom === pair.from} onClick={() => setSwapCurrency(pair.from === "USD" ? "USD" : "local")}>{sym(pair.from)} → {sym(pair.to)}</Button>)}
+            {availableSwapPairs.map(pair => <Button key={`${pair.from}-${pair.to}`} variant={swapFrom === pair.from ? "default" : "outline"} aria-pressed={swapFrom === pair.from} onClick={() => { setSwapCurrency(pair.from === "USD" ? "USD" : "local"); setSwapQuote(null); setSwapQuoteError(""); }}>{sym(pair.from)} → {sym(pair.to)}</Button>)}
           </div> : null}
           {availableSwapPairs.length
             ? <p role="status" className="rounded-md border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">Flutterwave currently documents this FX direction, with a minimum trade of {fmt("USD", FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT)} equivalent. Fin3a execution remains disabled until merchant FX activation, live quotes and settlement checks are completed.</p>
             : <p role="status" className="rounded-md border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">{swapLocal ? `No supported Flutterwave FX direction is currently available for ${swapLocal} ↔ USD.` : "No supported local-currency FX direction is currently available for this country."}</p>}
           <div className="space-y-2">
             <Label htmlFor="swap-amount">Amount ({sym(swapFrom)})</Label>
-            <Input id="swap-amount" inputMode="decimal" autoComplete="off" placeholder="0.00" value={swapAmount} onChange={event => setSwapAmount(event.target.value)} />
+            <Input id="swap-amount" inputMode="decimal" autoComplete="off" placeholder="0.00" value={swapAmount} onChange={event => { setSwapAmount(event.target.value); setSwapQuote(null); setSwapQuoteError(""); }} />
           </div>
+          {canRequestIndicativeQuote ? (
+            <Button variant="outline" className="w-full" disabled={swapQuoteLoading || !isValidFiatAmountInput(swapAmount) || Number(swapAmount) <= 0} onClick={requestIndicativeSwapQuote}>
+              {swapQuoteLoading ? "Getting indicative quote…" : "Get indicative quote"}
+            </Button>
+          ) : null}
+          {swapQuoteError ? <p role="alert" className="text-sm text-destructive">{swapQuoteError}</p> : null}
           <dl className="divide-y divide-border text-sm">
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Rate</dt><dd>Unavailable</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fin3a fee</dt><dd>0.1%</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fee amount</dt><dd>Awaiting quote</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Provider / network charges</dt><dd>Unavailable</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">You receive ({sym(swapTo)})</dt><dd>Awaiting quote</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Rate</dt><dd>{swapQuote ? `1 USD = ₦${swapQuote.rate}` : "Awaiting indicative quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fin3a markup</dt><dd>{swapQuote ? `${(swapQuote.feeRateBps ?? 0) / 100}%` : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Markup amount</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.fin3aMarkup)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Provider / network charges</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.providerFee)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Total debit</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.totalSourceDebit)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">You receive ({sym(swapTo)})</dt><dd>{swapQuote ? fmt(swapTo, Number(swapQuote.destinationAmount)) : "Awaiting quote"}</dd></div>
           </dl>
-          <Button disabled>{availableSwapPairs.length ? "Swap unavailable until FX is enabled" : "Swap unavailable"}</Button>
+          {swapQuote ? <p role="status" className="text-xs text-muted-foreground">Indicative only · expires {new Date(swapQuote.expiresAt).toLocaleTimeString()} · no funds reserved.</p> : null}
+          <Button disabled>{availableSwapPairs.length ? "Swap unavailable until executable FX is enabled" : "Swap unavailable"}</Button>
         </DialogContent>
       </Dialog>
-      <section className="mt-3">
+            <section className="mt-4 rounded-xl border border-border bg-card p-3 sm:p-4" aria-labelledby="breet-withdrawal-pricing-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="breet-withdrawal-pricing-title" className="font-display text-base font-semibold">Stablecoin withdrawal networks</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Live Breet network availability and provider fees. Your Fin3a wallet remains NGN/USD only.</p>
+          </div>
+          <Button size="sm" variant="outline" disabled={breetPricing.isFetching} onClick={() => void breetPricing.refetch()}>
+            {breetPricing.isFetching ? "Refreshing…" : "Refresh fees"}
+          </Button>
+        </div>
+        {breetPricing.isPending ? (
+          <p className="mt-3 text-sm text-muted-foreground">Checking current Breet availability…</p>
+        ) : breetPricing.isError ? (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">Live Breet pricing is temporarily unavailable. No fee estimate is being used.</p>
+        ) : !breetPricing.data.available ? (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">Breet live pricing is not configured on this server yet.</p>
+        ) : (
+          <>
+            <p className="mt-3 text-xs text-muted-foreground">Provider network fee is currently borne by: <span className="font-medium text-foreground">{breetPricing.data.feeBearer === "user" ? "Customer (deducted from payout)" : "Business (added to customer debit)"}</span>.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {breetPricing.data.tokens.map(token => (
+                <div key={token.token} className="rounded-lg border border-border p-3">
+                  <p className="text-sm font-semibold">{token.token}</p>
+                  {token.networks.length ? (
+                    <ul className="mt-2 space-y-1.5">
+                      {token.networks.map(network => (
+                        <li key={network.network} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-muted-foreground">{network.network}</span>
+                          <span className="font-medium tabular-nums">$ {network.providerFee}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-xs text-muted-foreground">No enabled networks returned.</p>}
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Fees are fetched from Breet and may change. This panel is informational; it does not reserve funds or submit a withdrawal.</p>
+          </>
+        )}
+      </section>
+<section className="mt-3">
         <h2 className="font-display text-lg font-semibold">Crypto Addresses</h2>
         <div className="mt-2 grid items-start gap-2 sm:grid-cols-2 sm:gap-3">
           {data.cryptoAssets.map((asset) => (            <div key={asset.id} className="min-w-0 rounded-lg border border-border bg-card p-2 shadow-sm sm:rounded-xl sm:p-3" aria-label={`${asset.name} wallet card`}>

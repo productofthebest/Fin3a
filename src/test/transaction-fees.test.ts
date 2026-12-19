@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateFee, servicesForCurrency, minorUnits, type FeeSetting } from "../lib/transaction-fees";
+import { calculateFee, calculateCustomerPaysQuote, calculateIncomingCryptoConversionQuote, servicesForCurrency, minorUnits, type FeeSetting } from "../lib/transaction-fees";
 import { summarizeRevenue } from "../lib/revenue-report";
 const settings: FeeSetting[] = ["crypto_deposit","crypto_withdrawal","crypto_swap","ngn_withdrawal","ngn_deposit"].map(service => ({ service: service as FeeSetting["service"], id:null,rate_bps:service === "crypto_swap" ? 10 : (service === "ngn_withdrawal" || service === "ngn_deposit") ? 0 : 100, high_rate_bps:service === "crypto_swap" ? 10 : (service === "ngn_withdrawal" || service === "ngn_deposit") ? 0 : 50, threshold_usd:5000,flat_ngn:(service === "ngn_withdrawal" || service === "ngn_deposit") ? 50 : 0,created_at:null }));
 describe("Launch fee rules", () => {
@@ -30,4 +30,114 @@ describe("revenue by service currency", () => {
   it("hides NGN bank services from USD", () => expect(servicesForCurrency("USD").map(s=>s[0])).not.toContain("ngn_deposit"));
   it("hides NGN withdrawals from USD", () => expect(servicesForCurrency("USD").map(s=>s[0])).not.toContain("ngn_withdrawal"));
   it("hides USD withdrawals from NGN", () => expect(servicesForCurrency("NGN").map(s=>s[0])).not.toContain("crypto_withdrawal"));
+});
+
+
+describe("approved customer-pays transaction pricing", () => {
+  const pricedServices = ["crypto_to_ngn","crypto_to_usd","ngn_to_usd","usd_to_ngn","ngn_to_ghs","stablecoin_withdrawal"];
+  const pricedSettings: FeeSetting[] = [
+    ...settings,
+    ...pricedServices.map(service => ({
+      service: service as FeeSetting["service"], id: service + "-v1",
+      rate_bps: 25, high_rate_bps: 50, threshold_usd: 5000,
+      flat_ngn: 0, created_at: null,
+    })),
+  ];
+
+  it.each(["BTC", "LTC", "DOGE", "BCH", "USDT", "USDC"])("deducts Breet's 0.5%% conversion fee and configured Fin3a markup from %s settlement", asset => {
+    const quote = calculateIncomingCryptoConversionQuote({
+      grossSettlement: "1000.00", currency: "USD", usdValue: "1000.00", asset,
+    }, pricedSettings);
+    expect(quote).toMatchObject({
+      grossSettlement: "1000.00", providerFee: "5.00", providerFeeRateBps: 50,
+      fin3aMarkup: "2.50", netCredit: "992.50", feeBearer: "user",
+    });
+  });
+
+  it("uses Breet's exact verified fee when supplied and does not estimate/deduct 0.5% again", () => {
+    const quote = calculateIncomingCryptoConversionQuote({
+      grossSettlement: "1000.00", currency: "NGN", usdValue: "1000.00",
+      asset: "BTC", providerCharge: "4.75",
+    }, pricedSettings);
+    expect(quote).toMatchObject({ providerFee: "4.75", fin3aMarkup: "2.50", netCredit: "992.75" });
+  });
+
+  it.each(["ngn_to_usd","usd_to_ngn","ngn_to_ghs"] as const)("charges only Fin3a markup for %s", service => {
+    const quote = calculateCustomerPaysQuote({
+      service, amount: "1000.00", currency: service === "usd_to_ngn" ? "USD" : "NGN",
+      usdValue: "1000.00",
+    }, pricedSettings);
+    expect(quote).toMatchObject({
+      fin3aMarkup: "2.50", providerFee: "0.00", networkFee: "0.00",
+      customerDebit: "1002.50", recipientAmount: "1000.00",
+    });
+  });
+
+  it.each([
+    ["USDT","TRC20","4.00"],["USDT","ERC20","0.10"],["USDC","BSC","0.10"],
+    ["USDT","SOL","0.30"],["USDC","BASE","0.10"],
+  ] as const)("adds Breet's %s %s withdrawal fee", (asset, network, fee) => {
+    const quote = calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset, network, providerCharge: fee, providerFeeBearer: "user",
+    }, pricedSettings);
+    expect(quote.networkFee).toBe(fee);
+    expect(quote.providerFee).toBe("0.00");
+    expect(quote.customerDebit).toBe("100.25");
+    expect(quote.recipientAmount).toBe((100 - Number(fee)).toFixed(2));
+    expect(quote.feeBearer).toBe("user");
+  });
+
+  it("applies the flat ₦50 NGN bank withdrawal provider fee without Fin3a markup", () => {
+    const quote = calculateCustomerPaysQuote({
+      service: "ngn_withdrawal", amount: "5000.00", currency: "NGN", usdValue: "100.00",
+    }, pricedSettings);
+    expect(quote).toMatchObject({
+      fin3aMarkup: "0.00", providerFee: "50.00", customerDebit: "5050.00",
+      recipientAmount: "5000.00",
+    });
+  });
+
+  it("requires a live Breet network fee and verified fee-bearer setting", () => {
+    expect(() => calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20",
+    }, pricedSettings)).toThrow(/current Breet network-fee quote/);
+    expect(() => calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20", providerCharge: "1.00",
+    }, pricedSettings)).toThrow(/verified Breet withdrawal fee-bearer/);
+  });
+
+  it("adds the provider fee to the customer debit only when Breet is configured to charge the business", () => {
+    const quote = calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20",
+      providerCharge: "1.00", providerFeeBearer: "business",
+    }, pricedSettings);
+    expect(quote.customerDebit).toBe("101.25");
+    expect(quote.recipientAmount).toBe("100.00");
+    expect(quote.networkFee).toBe("1.00");
+    expect(quote.feeBearer).toBe("business");
+  });
+
+  it("rejects an unsupported Breet network/asset fee combination", () => {
+    expect(() => calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "BASE", providerCharge: "1.00", providerFeeBearer: "user",
+    }, pricedSettings)).toThrow();
+  });
+
+  it.each([
+    ["ngn_to_usd", "USD"],
+    ["usd_to_ngn", "NGN"],
+    ["stablecoin_withdrawal", "NGN"],
+    ["ngn_withdrawal", "USD"],
+  ] as const)("rejects a %s quote debited from the wrong currency account", (service, currency) => {
+    expect(() => calculateCustomerPaysQuote({
+      service, amount: "100.00", currency, usdValue: "100.00",
+      asset: service === "stablecoin_withdrawal" ? "USDT" : undefined,
+      network: service === "stablecoin_withdrawal" ? "ERC20" : undefined,
+    }, pricedSettings)).toThrow(/requires a .* debit account/);
+  });
 });
