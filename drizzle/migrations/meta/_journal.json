@@ -400,6 +400,13 @@
       "when": 1797671000000,
       "tag": "0056_currency_swap_quote_rate_precision",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797672000000,
+      "tag": "0057_breet_withdrawal_rpc_lockdown",
+      "breakpoints": true
     }
   ]
 }
