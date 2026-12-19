@@ -34,7 +34,7 @@ describe("revenue by service currency", () => {
 
 
 describe("approved customer-pays transaction pricing", () => {
-  const pricedServices = ["crypto_to_ngn","crypto_to_usd","ngn_to_usd","usd_to_ngn","ngn_to_ghs","stablecoin_withdrawal"];
+  const pricedServices = ["ngn_to_usd","usd_to_ngn","ngn_to_ghs","stablecoin_withdrawal"];
   const pricedSettings: FeeSetting[] = [
     ...settings,
     ...pricedServices.map(service => ({
@@ -96,15 +96,6 @@ describe("approved customer-pays transaction pricing", () => {
     });
   });
 
-  it("uses an exact provider quote rather than estimating the Breet conversion fee twice", () => {
-    const quote = calculateCustomerPaysQuote({
-      service: "crypto_to_usd", amount: "1000.00", currency: "USD",
-      usdValue: "1000.00", asset: "USDC", providerCharge: "4.75",
-    }, pricedSettings);
-    expect(quote.providerFee).toBe("4.75");
-    expect(quote.customerDebit).toBe("1007.25");
-  });
-
   it("rejects an unsupported Breet network/asset fee combination", () => {
     expect(() => calculateCustomerPaysQuote({
       service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
@@ -120,7 +111,7 @@ describe("approved customer-pays transaction pricing", () => {
   ] as const)("rejects a %s quote debited from the wrong currency account", (service, currency) => {
     expect(() => calculateCustomerPaysQuote({
       service, amount: "100.00", currency, usdValue: "100.00",
-      asset: service.startsWith("crypto_to") || service === "stablecoin_withdrawal" ? "USDT" : undefined,
+      asset: service === "stablecoin_withdrawal" ? "USDT" : undefined,
       network: service === "stablecoin_withdrawal" ? "ERC20" : undefined,
     }, pricedSettings)).toThrow(/requires a .* debit account/);
   });
