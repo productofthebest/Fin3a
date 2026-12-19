@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateFee, calculateCustomerPaysQuote, servicesForCurrency, minorUnits, type FeeSetting } from "../lib/transaction-fees";
+import { calculateFee, calculateCustomerPaysQuote, calculateIncomingCryptoConversionQuote, servicesForCurrency, minorUnits, type FeeSetting } from "../lib/transaction-fees";
 import { summarizeRevenue } from "../lib/revenue-report";
 const settings: FeeSetting[] = ["crypto_deposit","crypto_withdrawal","crypto_swap","ngn_withdrawal","ngn_deposit"].map(service => ({ service: service as FeeSetting["service"], id:null,rate_bps:service === "crypto_swap" ? 10 : (service === "ngn_withdrawal" || service === "ngn_deposit") ? 0 : 100, high_rate_bps:service === "crypto_swap" ? 10 : (service === "ngn_withdrawal" || service === "ngn_deposit") ? 0 : 50, threshold_usd:5000,flat_ngn:(service === "ngn_withdrawal" || service === "ngn_deposit") ? 50 : 0,created_at:null }));
 describe("Launch fee rules", () => {
@@ -44,17 +44,22 @@ describe("approved customer-pays transaction pricing", () => {
     })),
   ];
 
-  it.each(["BTC", "LTC", "DOGE", "BCH", "USDT", "USDC"])("applies Breet's 0.5%% conversion fee to supported incoming crypto asset %s", asset => {
-    const quote = calculateCustomerPaysQuote({
-      service: "crypto_to_usd", amount: "1000.00", currency: "USD",
-      usdValue: "1000.00", asset,
+  it.each(["BTC", "LTC", "DOGE", "BCH", "USDT", "USDC"])("deducts Breet's 0.5%% conversion fee and configured Fin3a markup from %s settlement", asset => {
+    const quote = calculateIncomingCryptoConversionQuote({
+      grossSettlement: "1000.00", currency: "USD", usdValue: "1000.00", asset,
     }, pricedSettings);
     expect(quote).toMatchObject({
-      providerFeeRateBps: 50,
-      providerFee: "5.00",
-      fin3aMarkup: "2.50",
-      customerDebit: "1007.50",
+      grossSettlement: "1000.00", providerFee: "5.00", providerFeeRateBps: 50,
+      fin3aMarkup: "2.50", netCredit: "992.50", feeBearer: "user",
     });
+  });
+
+  it("uses Breet's exact verified fee when supplied and does not estimate/deduct 0.5% again", () => {
+    const quote = calculateIncomingCryptoConversionQuote({
+      grossSettlement: "1000.00", currency: "NGN", usdValue: "1000.00",
+      asset: "BTC", providerCharge: "4.75",
+    }, pricedSettings);
+    expect(quote).toMatchObject({ providerFee: "4.75", fin3aMarkup: "2.50", netCredit: "992.75" });
   });
 
   it.each(["crypto_to_ngn","crypto_to_usd"] as const)("adds Breet's 0.5%% provider fee and Fin3a markup for %s", service => {
