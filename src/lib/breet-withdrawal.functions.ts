@@ -40,7 +40,6 @@ type WithdrawalRow = {
   token: "USDT" | "USDC";
   network: string;
   amount_minor: number;
-  amount_minor: number;
   payout_minor: number;
   status: string;
   tx_hash: string | null;
