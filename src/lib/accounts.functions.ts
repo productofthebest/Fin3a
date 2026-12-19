@@ -67,9 +67,7 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { fromCurrency: AccountCurrency; amount: string }) => {
     if (!ACCOUNT_CURRENCIES.includes(input.fromCurrency)) throw new Error("Unsupported currency");
-    if (!/^\d+(\.\d{1,2})?$/.test(input.amount)) throw new Error("Enter a valid amount");
-    const [whole] = input.amount.split(".");
-    if (whole.length > 10 || /^0+(?:\.0{1,2})?$/.test(input.amount)) throw new Error("Enter a valid amount");
+    if (!isValidFiatAmountInput(input.amount)) throw new Error("Enter a valid amount");
     if (input.fromCurrency !== "NGN" && input.fromCurrency !== "USD") throw new Error("Unsupported currency");
     return input;
   })
