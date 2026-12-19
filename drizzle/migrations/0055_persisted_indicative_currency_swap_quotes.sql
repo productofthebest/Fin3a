@@ -66,6 +66,8 @@ BEGIN
   END IF;
   IF _idempotency_key IS NULL THEN RAISE EXCEPTION 'Idempotency key required'; END IF;
 
+  -- Serialize retries using the same per-user idempotency key.
+  PERFORM pg_advisory_xact_lock(hashtextextended(uid::text || ':' || _idempotency_key::text, 0));
   SELECT * INTO existing FROM public.currency_swap_quotes
     WHERE user_id = uid AND idempotency_key = _idempotency_key;
   IF FOUND THEN
