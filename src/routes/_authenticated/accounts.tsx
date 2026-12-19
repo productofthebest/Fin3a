@@ -3,7 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
-import { getAccountsOverview } from "@/lib/accounts.functions";
+import { getAccountsOverview, getCurrencySwapFeeQuote } from "@/lib/accounts.functions";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
 import { useEffect, useRef, useState } from "react";
@@ -43,6 +43,26 @@ function Page() {
   const selectedSwapPair = availableSwapPairs.find(pair => pair.from === requestedSwapFrom) ?? availableSwapPairs[0] ?? null;
   const swapFrom = selectedSwapPair?.from ?? (swapLocal ?? "USD");
   const swapTo = selectedSwapPair?.to ?? "USD";
+  const [swapQuote, setSwapQuote] = useState<Awaited<ReturnType<typeof getCurrencySwapFeeQuote>> | null>(null);
+  const [swapQuoteLoading, setSwapQuoteLoading] = useState(false);
+  const [swapQuoteError, setSwapQuoteError] = useState("");
+  const canRequestIndicativeQuote = swapFrom === "NGN" || swapFrom === "USD";
+  const requestIndicativeSwapQuote = async () => {
+    if (!canRequestIndicativeQuote || !/^\\d+(?:\\.\\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0) return;
+    setSwapQuoteLoading(true);
+    setSwapQuoteError("");
+    setSwapQuote(null);
+    try {
+      const quote = await getCurrencySwapFeeQuote({
+        data: { fromCurrency: swapFrom as "NGN" | "USD", amount: swapAmount },
+      });
+      setSwapQuote(quote);
+    } catch (error) {
+      setSwapQuoteError(error instanceof Error ? error.message : "Unable to retrieve an indicative quote.");
+    } finally {
+      setSwapQuoteLoading(false);
+    }
+  };
   return (
     <AppShell>
       <h1 className="-mt-4 font-display text-3xl font-bold">Wallet</h1>
@@ -160,16 +180,24 @@ function Page() {
             : <p role="status" className="rounded-md border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">{swapLocal ? `No supported Flutterwave FX direction is currently available for ${swapLocal} ↔ USD.` : "No supported local-currency FX direction is currently available for this country."}</p>}
           <div className="space-y-2">
             <Label htmlFor="swap-amount">Amount ({sym(swapFrom)})</Label>
-            <Input id="swap-amount" inputMode="decimal" autoComplete="off" placeholder="0.00" value={swapAmount} onChange={event => setSwapAmount(event.target.value)} />
+            <Input id="swap-amount" inputMode="decimal" autoComplete="off" placeholder="0.00" value={swapAmount} onChange={event => { setSwapAmount(event.target.value); setSwapQuote(null); setSwapQuoteError(""); }} />
           </div>
+          {canRequestIndicativeQuote ? (
+            <Button variant="outline" className="w-full" disabled={swapQuoteLoading || !/^\\d+(?:\\.\\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0} onClick={requestIndicativeSwapQuote}>
+              {swapQuoteLoading ? "Getting indicative quote…" : "Get indicative quote"}
+            </Button>
+          ) : null}
+          {swapQuoteError ? <p role="alert" className="text-sm text-destructive">{swapQuoteError}</p> : null}
           <dl className="divide-y divide-border text-sm">
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Rate</dt><dd>Unavailable</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fin3a fee</dt><dd>0.1%</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fee amount</dt><dd>Awaiting quote</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Provider / network charges</dt><dd>Unavailable</dd></div>
-            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">You receive ({sym(swapTo)})</dt><dd>Awaiting quote</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Rate</dt><dd>{swapQuote ? `1 USD = ₦${swapQuote.rate}` : "Awaiting indicative quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Fin3a markup</dt><dd>{swapQuote ? `${(swapQuote.feeRateBps ?? 0) / 100}%` : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Markup amount</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.fin3aMarkup)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Provider / network charges</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.providerFee)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Total debit</dt><dd>{swapQuote ? fmt(swapFrom, Number(swapQuote.totalSourceDebit)) : "Awaiting quote"}</dd></div>
+            <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">You receive ({sym(swapTo)})</dt><dd>{swapQuote ? fmt(swapTo, Number(swapQuote.destinationAmount)) : "Awaiting quote"}</dd></div>
           </dl>
-          <Button disabled>{availableSwapPairs.length ? "Swap unavailable until FX is enabled" : "Swap unavailable"}</Button>
+          {swapQuote ? <p role="status" className="text-xs text-muted-foreground">Indicative only · expires {new Date(swapQuote.expiresAt).toLocaleTimeString()} · no funds reserved.</p> : null}
+          <Button disabled>{availableSwapPairs.length ? "Swap unavailable until executable FX is enabled" : "Swap unavailable"}</Button>
         </DialogContent>
       </Dialog>
       <section className="mt-3">
