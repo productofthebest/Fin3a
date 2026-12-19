@@ -111,3 +111,17 @@ export const getMyBreetStablecoinWithdrawalStatus = createServerFn({ method: "GE
       finalization: "disabled" as const,
     };
   });
+
+/** Read-only current Breet network-fee and fee-bearer configuration for an
+ * authenticated customer quote. This endpoint never reserves funds or submits. */
+export const getBreetStablecoinWithdrawalPricing = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const { fetchBreetStablecoinWithdrawalPricing, isBreetReadOnlyProviderConfigured } =
+      await import("./breet-withdrawal-provider.server");
+    if (!isBreetReadOnlyProviderConfigured()) {
+      return { available: false as const, reason: "provider_not_configured" as const };
+    }
+    const pricing = await fetchBreetStablecoinWithdrawalPricing();
+    return { available: true as const, ...pricing };
+  });
