@@ -4,6 +4,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { fiatWalletFlag } from "@/lib/country-currency";
 import { getAccountsOverview, getCurrencySwapFeeQuote } from "@/lib/accounts.functions";
+import { isValidFiatAmountInput } from "@/lib/fiat-amount";
 import { pageMeta } from "@/lib/page-meta";
 import { FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT, supportsFlutterwaveFxPair } from "@/lib/flutterwave-capabilities";
 import { useEffect, useRef, useState } from "react";
