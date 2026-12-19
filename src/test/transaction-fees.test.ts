@@ -34,7 +34,7 @@ describe("revenue by service currency", () => {
 
 
 describe("approved customer-pays transaction pricing", () => {
-  const pricedServices = ["ngn_to_usd","usd_to_ngn","ngn_to_ghs","stablecoin_withdrawal"];
+  const pricedServices = ["crypto_to_ngn","crypto_to_usd","ngn_to_usd","usd_to_ngn","ngn_to_ghs","stablecoin_withdrawal"];
   const pricedSettings: FeeSetting[] = [
     ...settings,
     ...pricedServices.map(service => ({
