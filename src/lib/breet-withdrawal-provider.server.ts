@@ -6,28 +6,45 @@ import {
   type BreetStablecoinToken,
 } from "./breet-withdrawal-contract";
 
-function providerConfig() {
+type BreetRequestMode = "read" | "sandbox_submit";
+
+function providerConfig(mode: BreetRequestMode = "read") {
   const appId = process.env["BREET_APP_ID"];
   const appSecret = process.env["BREET_APP_SECRET"];
-  const pin = process.env["BREET_WITHDRAWAL_PIN"];
   const environment = process.env["BREET_ENV"];
 
-  if (!appId || !appSecret || !pin) {
-    throw new Error("Breet withdrawal credentials are not configured on the server.");
+  if (!appId || !appSecret) {
+    throw new Error("Breet API credentials are not configured on the server.");
   }
-  // This implementation is deliberately sandbox-only. Production is rejected
-  // even if someone accidentally sets the general BREET_ENV variable.
-  if (environment !== "sandbox") {
-    throw new Error("Breet stablecoin withdrawals are restricted to sandbox.");
+  if (environment !== "sandbox" && environment !== "production") {
+    throw new Error("Breet API environment must be sandbox or production.");
   }
-  if (process.env["BREET_STABLECOIN_WITHDRAWALS_ENABLED"] !== "true") {
-    throw new Error("Breet stablecoin withdrawals are disabled.");
+
+  // Production credentials may be used for authenticated GET reconciliation.
+  // Provider submissions remain explicitly sandbox-only until treasury and
+  // financial finalization controls are separately reviewed and activated.
+  if (mode === "sandbox_submit") {
+    const pin = process.env["BREET_WITHDRAWAL_PIN"];
+    if (environment !== "sandbox" || !pin
+      || process.env["BREET_STABLECOIN_WITHDRAWALS_ENABLED"] !== "true") {
+      throw new Error("Breet stablecoin withdrawal submission is disabled outside the approved sandbox gate.");
+    }
+    return { appId, appSecret, environment, pin };
   }
-  return { appId, appSecret, pin, environment };
+
+  return { appId, appSecret, environment };
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
-  const config = providerConfig();
+export function isBreetReadOnlyProviderConfigured(): boolean {
+  return Boolean(
+    process.env["BREET_APP_ID"]
+    && process.env["BREET_APP_SECRET"]
+    && (process.env["BREET_ENV"] === "sandbox" || process.env["BREET_ENV"] === "production"),
+  );
+}
+
+async function request(path: string, init?: RequestInit, mode: BreetRequestMode = "read"): Promise<unknown> {
+  const config = providerConfig(mode);
   const response = await fetch(`https://api.breet.io/v1${path}`, {
     ...init,
     cache: "no-store",
@@ -56,7 +73,7 @@ export async function submitBreetStablecoinWithdrawal(input: {
   network: string;
   externalId: string;
 }) {
-  const config = providerConfig();
+  const config = providerConfig("sandbox_submit");
   const payload = breetStablecoinWithdrawalRequestSchema.parse({
     amount: input.amountUsd,
     pin: config.pin,
@@ -68,7 +85,7 @@ export async function submitBreetStablecoinWithdrawal(input: {
   const raw = await request("/payments/withdraw/address", {
     method: "POST",
     body: JSON.stringify(payload),
-  });
+  }, "sandbox_submit");
   const parsed = breetWithdrawalSubmitResponseSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error("Breet returned an unrecognised withdrawal submission response.");
