@@ -152,3 +152,60 @@ export function calculateCustomerPaysQuote(
     feeVersionId: markupSetting.id,
   };
 }
+
+export type IncomingCryptoConversionQuoteInput = {
+  /** Gross fiat value Breet would settle before its 0.5% conversion fee. */
+  grossSettlement: string;
+  currency: "NGN" | "USD";
+  /** Independently verified USD valuation used to select the configured Fin3a markup tier. */
+  usdValue: string;
+  asset: string;
+  providerCharge?: string;
+};
+
+/**
+ * Incoming crypto is not a fiat-wallet debit: Breet deducts its 0.5% fee from
+ * the conversion settlement. Fin3a's configured markup is also disclosed and
+ * deducted from the gross fiat settlement, producing the customer's net wallet
+ * credit. An exact providerCharge from a verified Breet quote takes precedence
+ * over the local 0.5% estimate so the provider fee is never charged twice.
+ */
+export function calculateIncomingCryptoConversionQuote(
+  input: IncomingCryptoConversionQuoteInput,
+  settings: readonly FeeSetting[],
+) {
+  const gross = minorUnits(input.grossSettlement);
+  const usdValue = minorUnits(input.usdValue);
+  if (gross <= 0n || usdValue <= 0n) throw new Error("A positive settlement and verified USD valuation are required");
+  if (!/^[A-Z0-9]{2,12}$/.test(input.asset)) throw new Error("A supported Breet crypto asset is required");
+
+  const service = input.currency === "NGN" ? "crypto_to_ngn" : "crypto_to_usd";
+  const markupSetting = settings.find(setting => setting.service === service);
+  if (!markupSetting) throw new Error("Fin3a markup configuration unavailable");
+  const markupBps = usdValue >= minorUnits(String(markupSetting.threshold_usd))
+    ? markupSetting.high_rate_bps : markupSetting.rate_bps;
+  if (!Number.isInteger(markupBps) || markupBps < 0 || markupBps > 10000) {
+    throw new Error("Invalid Fin3a markup configuration");
+  }
+
+  const providerFee = input.providerCharge === undefined
+    ? (gross * 50n + 5000n) / 10000n
+    : minorUnits(input.providerCharge);
+  const fin3aMarkup = (gross * BigInt(markupBps) + 5000n) / 10000n;
+  const netCredit = gross - providerFee - fin3aMarkup;
+  if (providerFee < 0n || netCredit <= 0n) throw new Error("Charges leave no positive customer credit");
+
+  return {
+    service,
+    currency: input.currency,
+    asset: input.asset,
+    grossSettlement: decimalUnits(gross),
+    providerFee: decimalUnits(providerFee),
+    providerFeeRateBps: 50,
+    fin3aMarkup: decimalUnits(fin3aMarkup),
+    fin3aMarkupRateBps: markupBps,
+    netCredit: decimalUnits(netCredit),
+    feeBearer: "user" as const,
+    feeVersionId: markupSetting.id,
+  };
+}
