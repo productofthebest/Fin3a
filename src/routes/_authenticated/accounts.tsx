@@ -173,7 +173,7 @@ function Page() {
             <DialogDescription>Swaps are currently unavailable. A live quote is required before confirmation.</DialogDescription>
           </DialogHeader>
           {availableSwapPairs.length ? <div className="grid grid-cols-2 gap-2" role="group" aria-label="Supported swap directions">
-            {availableSwapPairs.map(pair => <Button key={`${pair.from}-${pair.to}`} variant={swapFrom === pair.from ? "default" : "outline"} aria-pressed={swapFrom === pair.from} onClick={() => setSwapCurrency(pair.from === "USD" ? "USD" : "local")}>{sym(pair.from)} → {sym(pair.to)}</Button>)}
+            {availableSwapPairs.map(pair => <Button key={`${pair.from}-${pair.to}`} variant={swapFrom === pair.from ? "default" : "outline"} aria-pressed={swapFrom === pair.from} onClick={() => { setSwapCurrency(pair.from === "USD" ? "USD" : "local"); setSwapQuote(null); setSwapQuoteError(""); }}>{sym(pair.from)} → {sym(pair.to)}</Button>)}
           </div> : null}
           {availableSwapPairs.length
             ? <p role="status" className="rounded-md border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">Flutterwave currently documents this FX direction, with a minimum trade of {fmt("USD", FLUTTERWAVE_FX_MINIMUM_USD_EQUIVALENT)} equivalent. Fin3a execution remains disabled until merchant FX activation, live quotes and settlement checks are completed.</p>
