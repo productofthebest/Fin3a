@@ -393,6 +393,13 @@
       "when": 1797670000000,
       "tag": "0055_persisted_indicative_currency_swap_quotes",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797671000000,
+      "tag": "0056_currency_swap_quote_rate_precision",
+      "breakpoints": true
     }
   ]
 }
