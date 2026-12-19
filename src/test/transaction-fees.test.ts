@@ -79,11 +79,13 @@ describe("approved customer-pays transaction pricing", () => {
   ] as const)("adds Breet's %s %s withdrawal fee", (asset, network, fee) => {
     const quote = calculateCustomerPaysQuote({
       service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
-      usdValue: "100.00", asset, network,
+      usdValue: "100.00", asset, network, providerCharge: fee, providerFeeBearer: "user",
     }, pricedSettings);
     expect(quote.networkFee).toBe(fee);
     expect(quote.providerFee).toBe("0.00");
-    expect(quote.customerDebit).toBe((100 + Number(fee) + 0.25).toFixed(2));
+    expect(quote.customerDebit).toBe("100.25");
+    expect(quote.recipientAmount).toBe((100 - Number(fee)).toFixed(2));
+    expect(quote.feeBearer).toBe("user");
   });
 
   it("applies the flat ₦50 NGN bank withdrawal provider fee without Fin3a markup", () => {
@@ -96,10 +98,33 @@ describe("approved customer-pays transaction pricing", () => {
     });
   });
 
+  it("requires a live Breet network fee and verified fee-bearer setting", () => {
+    expect(() => calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20",
+    }, pricedSettings)).toThrow(/current Breet network-fee quote/);
+    expect(() => calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20", providerCharge: "1.00",
+    }, pricedSettings)).toThrow(/verified Breet withdrawal fee-bearer/);
+  });
+
+  it("adds the provider fee to the customer debit only when Breet is configured to charge the business", () => {
+    const quote = calculateCustomerPaysQuote({
+      service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
+      usdValue: "100.00", asset: "USDT", network: "TRC20",
+      providerCharge: "1.00", providerFeeBearer: "business",
+    }, pricedSettings);
+    expect(quote.customerDebit).toBe("101.25");
+    expect(quote.recipientAmount).toBe("100.00");
+    expect(quote.networkFee).toBe("1.00");
+    expect(quote.feeBearer).toBe("business");
+  });
+
   it("rejects an unsupported Breet network/asset fee combination", () => {
     expect(() => calculateCustomerPaysQuote({
       service: "stablecoin_withdrawal", amount: "100.00", currency: "USD",
-      usdValue: "100.00", asset: "USDT", network: "BASE",
+      usdValue: "100.00", asset: "USDT", network: "BASE", providerCharge: "1.00", providerFeeBearer: "user",
     }, pricedSettings)).toThrow();
   });
 
