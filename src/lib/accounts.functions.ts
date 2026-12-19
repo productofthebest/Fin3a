@@ -94,6 +94,7 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
       fee_version_id?: string | null;
       fee_rate_bps?: number;
       expires_at?: string;
+      rate_updated_at?: string | null;
     };
     if (result.status !== "quoted" || !result.quote_id) {
       const messages: Record<string, string> = {
@@ -123,12 +124,12 @@ export const getCurrencySwapFeeQuote = createServerFn({ method: "POST" })
       rate: String(result.rate),
       rateSource: result.rate_source,
       rateState: result.rate_state,
-      rateUpdatedAt: null,
+      rateUpdatedAt: result.rate_updated_at ?? null,
       feeVersionId: result.fee_version_id ?? null,
       feeRateBps: result.fee_rate_bps ?? 0,
       expiresAt: result.expires_at,
     };
-  });;
+  });
 
 /** Legacy direct swap is blocked until quote-bound fee snapshots and atomic dual-ledger posting exist. */
 export const executeSwap = createServerFn({ method: "POST" })
