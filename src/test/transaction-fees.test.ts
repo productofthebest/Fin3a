@@ -104,4 +104,19 @@ describe("approved customer-pays transaction pricing", () => {
       usdValue: "100.00", asset: "USDT", network: "BASE",
     }, pricedSettings)).toThrow();
   });
+
+  it.each([
+    ["ngn_to_usd", "USD"],
+    ["usd_to_ngn", "NGN"],
+    ["crypto_to_ngn", "USD"],
+    ["crypto_to_usd", "NGN"],
+    ["stablecoin_withdrawal", "NGN"],
+    ["ngn_withdrawal", "USD"],
+  ] as const)("rejects a %s quote debited from the wrong currency account", (service, currency) => {
+    expect(() => calculateCustomerPaysQuote({
+      service, amount: "100.00", currency, usdValue: "100.00",
+      asset: service.startsWith("crypto_to") || service === "stablecoin_withdrawal" ? "USDT" : undefined,
+      network: service === "stablecoin_withdrawal" ? "ERC20" : undefined,
+    }, pricedSettings)).toThrow(/requires a .* debit account/);
+  });
 });
