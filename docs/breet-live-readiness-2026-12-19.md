@@ -36,7 +36,10 @@ The owner reports that live Breet API credentials have been connected. This insp
 - The published withdrawal lookup example includes `amount`, `originalAmount`, `currency`, `status`, `reference`, `externalId`, `fee`, and destination token/network/address metadata. It does not show `payoutAmount`, `meta.feeBearer`, or a transaction hash in the example.
 - The current Fin3a reconciler deliberately refuses finalization when required fee-bearer/payout evidence is absent. Do not weaken this check by assuming the configured fee bearer or deriving recipient settlement without provider evidence.
 
-## Required before production withdrawal activation
+## Latest fee-pricing correction\n- Current Breet withdrawal-fee configuration is not safe to hardcode: the official `GET /payments/supported-assets-info` endpoint returns the currently enabled token/network combinations and their fees, while account details expose `withdrawalFeeBearer`. The public docs' example fees differ from the older Fin3a contact notes, so production quotes must use the authenticated integration's current values and snapshot them per withdrawal.
+- Updated `calculateCustomerPaysQuote` so stablecoin withdrawals require both an exact current provider network-fee quote and the verified Breet `withdrawalFeeBearer` setting. For `user`, the provider network fee is deducted from the recipient payout and is not added again to the customer debit; for `business`, the provider fee is passed through as an added customer debit. No static Breet network-fee constants remain in this quote calculation.
+- Added regressions for both fee-bearer modes and for missing live fee/bearer evidence. This is calculation/test work only; no production withdrawal route was activated.
+\n## Required before production withdrawal activation
 1. Apply and verify migrations 0052–0058 in order through the managed Drizzle migration workflow, after reviewing their SQL against the live schema. Do not run ad-hoc DDL through the SQL console.
 2. Verify the 0057 RPC lockdown is applied and confirm the legacy RPC execute grants are revoked.
 3. Implement and test a replacement reservation/finalization RPC set that atomically:
