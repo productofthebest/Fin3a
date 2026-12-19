@@ -5,7 +5,7 @@ Status: verified documentation contract and implementation blockers. This docume
 ## CI
 - Latest PR CI run #309 (run ID 50495137818) completed successfully on branch head 70af3fb8a4f2c3ba697710a74bf6b025375e0e76.
 - Test suite, integration lint, withdrawal formatting, and production build all passed.
-- The branch still diverges from main and is three commits behind; copying changed files is not a substitute for merging/rebasing ancestry.
+- The branch was synchronized with main in a two-parent merge commit after verifying that all four files changed on main since the merge base were already present on the feature branch. The current branch is now zero commits behind main.
 
 ## Verified Breet crypto deposit contract
 Official Breet Webhooks documentation:
