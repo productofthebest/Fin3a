@@ -79,7 +79,7 @@ BEGIN
       'destination_amount', existing.destination_amount, 'fin3a_markup', existing.fin3a_markup,
       'customer_debit', existing.customer_debit, 'rate', existing.rate,
       'rate_source', existing.rate_source, 'rate_state', existing.rate_state,
-      'fee_version_id', existing.fee_version_id, 'fee_rate_bps', existing.fee_rate_bps,
+      'rate_updated_at', existing.rate_updated_at, 'fee_version_id', existing.fee_version_id, 'fee_rate_bps', existing.fee_rate_bps,
       'expires_at', existing.expires_at
     );
   END IF;
@@ -133,7 +133,7 @@ BEGIN
     'source_amount',quote_row.source_amount, 'destination_amount',quote_row.destination_amount,
     'fin3a_markup',quote_row.fin3a_markup, 'customer_debit',quote_row.customer_debit,
     'rate',quote_row.rate, 'rate_source',quote_row.rate_source,
-    'rate_state',quote_row.rate_state, 'fee_version_id',quote_row.fee_version_id,
+    'rate_state',quote_row.rate_state, 'rate_updated_at',quote_row.rate_updated_at, 'fee_version_id',quote_row.fee_version_id,
     'fee_rate_bps',quote_row.fee_rate_bps, 'expires_at',quote_row.expires_at
   );
 END $$;
