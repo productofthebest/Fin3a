@@ -18,7 +18,7 @@ const toMinor = (value: number): bigint | null => {
   const exact = String(value);
   // Provider evidence is monetary data, not a display value: reject fractions
   // smaller than one cent rather than silently rounding them with toFixed().
-  if (!/^\\d+(?:\\.\\d{1,2})?$/.test(exact)) return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(exact)) return null;
   return minorUnits(exact);
 };
 
