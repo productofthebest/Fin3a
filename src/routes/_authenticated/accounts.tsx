@@ -48,7 +48,7 @@ function Page() {
   const [swapQuoteError, setSwapQuoteError] = useState("");
   const canRequestIndicativeQuote = swapLocal === "NGN" && (swapFrom === "NGN" || swapFrom === "USD");
   const requestIndicativeSwapQuote = async () => {
-    if (!canRequestIndicativeQuote || !/^\\d+(?:\\.\\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0) return;
+    if (!canRequestIndicativeQuote || !/^\d+(?:\.\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0) return;
     setSwapQuoteLoading(true);
     setSwapQuoteError("");
     setSwapQuote(null);
@@ -183,7 +183,7 @@ function Page() {
             <Input id="swap-amount" inputMode="decimal" autoComplete="off" placeholder="0.00" value={swapAmount} onChange={event => { setSwapAmount(event.target.value); setSwapQuote(null); setSwapQuoteError(""); }} />
           </div>
           {canRequestIndicativeQuote ? (
-            <Button variant="outline" className="w-full" disabled={swapQuoteLoading || !/^\\d+(?:\\.\\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0} onClick={requestIndicativeSwapQuote}>
+            <Button variant="outline" className="w-full" disabled={swapQuoteLoading || !/^\d+(?:\.\d{1,2})?$/.test(swapAmount) || Number(swapAmount) <= 0} onClick={requestIndicativeSwapQuote}>
               {swapQuoteLoading ? "Getting indicative quote…" : "Get indicative quote"}
             </Button>
           ) : null}
